@@ -43,19 +43,19 @@ The local server receives up to 180 seconds to start and the first generation te
 The TUI includes:
 
 - Chat with file and folder attachments.
-- Agent workspace and permission settings.
+- Project-aware coding agent that proposes complete file changes and waits for approval before writing.
 - Code editor.
 - Project folder browser.
 - GGUF model library.
 - API connection settings and test.
 - Controlled terminal with an allowlist of inspection commands.
-- Settings and session history.
+- Settings and persistent local chat history (latest 80 messages).
 
-Text and source-code attachments can be read into a prompt. Binary attachments are listed but are not automatically executed. ZIP archives are not automatically unpacked. AI-generated code is never executed automatically.
+Text and source-code attachments can be read into a prompt. Folder attachments are scanned recursively with file-count, size, and ignored-directory limits. Binary attachments are not automatically decoded. ZIP archives are not automatically unpacked. AI-generated code is never executed automatically.
 
 ## Local GGUF
 
-A GGUF file needs a compatible inference runtime such as llama.cpp. The GGUF itself is not an executable. 321 Code can start the selected `llama-server.exe` on `127.0.0.1:8080`.
+A GGUF file needs an inference runtime; the GGUF itself is not an executable. 321 Code downloads and manages the official Windows x64 CPU llama.cpp runtime on first local setup, then starts its server on `127.0.0.1:8080`. You do not need to install or operate Ollama or manually browse for `llama-server.exe`.
 
 ## Security and privacy
 
@@ -70,4 +70,4 @@ Run `powershell -NoProfile -ExecutionPolicy Bypass -File uninstall.ps1` from the
 
 ## Current MVP limitations
 
-The Agent tab is currently a workspace placeholder; autonomous multi-file editing, advanced diff review, full archive inspection, and provider-specific API adapters still need implementation. The built-in llama.cpp runtime currently uses the Windows x64 CPU package; GPU-specific runtime selection is a future improvement. The API chat currently supports OpenAI-compatible chat-completions endpoints.
+The Agent tab can read a bounded set of project source files and ask the configured model for a JSON file-change proposal. It validates relative paths, blocks environment files and symlinks, shows a file list, and requires explicit approval before writing. Existing files are backed up under `.321code-backups`; generated code is not executed. Advanced visual diff/patch editing, archive inspection, and richer provider adapters remain future work. The built-in llama.cpp runtime currently selects the Windows x64 CPU package; GPU-specific runtime selection is a future improvement. The API chat currently supports OpenAI-compatible chat-completions endpoints.
