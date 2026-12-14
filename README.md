@@ -1,39 +1,40 @@
 # 321 Code
 
-A purple-and-black AI coding workspace for Windows. The first MVP includes:
-- Chat with an OpenAI-compatible API (including local servers such as llama.cpp or Ollama-compatible endpoints).
-- Import and organize local GGUF model files.
-- Optional llama.cpp server launcher (you select the `llama-server.exe` binary).
-- Project folder selection.
-- Local settings for API endpoint, model, limits and approval preferences.
+**321 Code** is a purple-and-black terminal AI development workspace for Windows. It runs inside CMD as a keyboard-driven TUI; it does not open a separate desktop window and this project is not distributed as an EXE.
 
-## Requirements
-- Windows 10/11 (also usable on other desktop platforms with Python and Qt).
-- Python 3.10+
-- Internet only if you choose a remote API or need to install Python packages.
+## Start
 
-## Run from source
 1. Install Python 3.10 or newer.
 2. Open CMD in this repository.
-3. Run:
+3. Run `321-Code.bat` or:
    ```bat
    python -m pip install -r requirements.txt
    python main.py
    ```
 
-Or double-click `321-Code.bat`.
+## First launch: choose one AI source
 
-## GGUF models
-Open **Models → Import GGUF** to register a local `.gguf` file. To run it locally, obtain a trusted llama.cpp build yourself, select its `llama-server.exe`, then use **Start local model**. The app starts the server on `127.0.0.1:8080`. Model files are not uploaded.
+- **Local GGUF** — choose a local `.gguf` file and the `llama-server.exe` runtime.
+- **API** — enter a connection name, OpenAI-compatible Base URL, model name and API key.
+- **Hugging Face** — paste a model repository/file link; choose the GGUF file when the repository contains multiple GGUF files.
 
-## API connection
-In **Settings**, set an OpenAI-compatible base URL, model name and optional API key. Example local endpoint: `http://127.0.0.1:8080/v1`. The API key is stored only in the user's local app configuration; do not commit secrets.
+The setup performs a quick connection/repository preflight with a two-second network timeout. This is a quick availability check, not a guarantee that a large model has finished loading or can generate a full answer in two seconds. Downloading a model from Hugging Face and loading a local GGUF can take longer depending on file size, hardware and network speed. The main workspace opens after a successful setup path.
 
-## Safety
-- The app does not execute AI-generated code automatically.
-- The initial Terminal page is a safe command reference, not an unrestricted agent shell.
-- Review generated changes before running them.
-- Use only model files and server binaries from sources you trust.
+## Main workspace
 
-## Current scope
-This is the initial foundation/MVP. Agent-based multi-file editing, advanced diff review, model downloads from Hugging Face and packaging into a standalone installer are planned next.
+The terminal UI contains Chat, Agent, Code, Projects, Models, Terminal, Settings and History tabs. Chat supports attaching files and folders. Text/code attachments can be read into the prompt; binary files such as EXE and ZIP are listed as attachments but are not unpacked or executed.
+
+## Local model notes
+
+GGUF files require a compatible inference runtime such as llama.cpp. A GGUF file alone is not an executable model server. The local server is configured to listen on `127.0.0.1:8080`.
+
+## Safety and privacy
+
+- AI-generated code is not executed automatically.
+- The initial Terminal tab only permits a small allowlist of inspection commands.
+- API credentials are stored in the user's local configuration file; never commit API keys to GitHub.
+- Use only model files and runtime binaries from sources you trust.
+
+## Current MVP limitations
+
+Agent automation, full code editing workflows, robust archive inspection, and multi-provider-specific API adapters are not complete yet. The initial API chat supports OpenAI-compatible chat-completions endpoints.
