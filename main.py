@@ -17,7 +17,7 @@ from textual.app import App, ComposeResult
 from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen, Screen
 from textual.widgets import (
-    Button, Footer, Header, Input, Label, RichLog, Static, TabbedContent,
+    Button, ContentSwitcher, Footer, Header, Input, Label, RichLog, Static, TabbedContent,
     TabPane, TextArea
 )
 
