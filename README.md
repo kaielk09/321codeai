@@ -1,40 +1,71 @@
 # 321 Code
 
-**321 Code** is a purple-and-black terminal AI development workspace for Windows. It runs inside CMD as a keyboard-driven TUI; it does not open a separate desktop window and this project is not distributed as an EXE.
+**321 Code** is a purple-and-black AI development workspace that runs entirely inside Windows CMD as a terminal UI (TUI). It does not open a separate desktop window and does not require an EXE build.
 
-## Start
+## Install once
 
-1. Install Python 3.10 or newer.
-2. Open CMD in this repository.
-3. Run `321-Code.bat` or:
-   ```bat
-   python -m pip install -r requirements.txt
-   python main.py
-   ```
+1. Download the repository as a ZIP and extract it, or clone it with Git.
+2. Make sure Python 3.10+ is installed.
+3. Double-click `install.bat`.
 
-## First launch: choose one AI source
+The installer creates a private Python environment under `%LOCALAPPDATA%\321Code\runtime`, installs Textual and the app dependencies there, and adds a small command folder to your user PATH. It does **not** install packages into your global Python environment. App settings and model metadata are stored under the hidden `%LOCALAPPDATA%\321Code\data` folder.
 
-- **Local GGUF** — choose a local `.gguf` file and the `llama-server.exe` runtime.
-- **API** — enter a connection name, OpenAI-compatible Base URL, model name and API key.
-- **Hugging Face** — paste a model repository/file link; choose the GGUF file when the repository contains multiple GGUF files.
+Close and reopen CMD after installation. Then start the app with either command:
 
-The setup performs a quick connection/repository preflight with a two-second network timeout. This is a quick availability check, not a guarantee that a large model has finished loading or can generate a full answer in two seconds. Downloading a model from Hugging Face and loading a local GGUF can take longer depending on file size, hardware and network speed. The main workspace opens after a successful setup path.
+```cmd
+321 CODE
+```
 
-## Main workspace
+or
 
-The terminal UI contains Chat, Agent, Code, Projects, Models, Terminal, Settings and History tabs. Chat supports attaching files and folders. Text/code attachments can be read into the prompt; binary files such as EXE and ZIP are listed as attachments but are not unpacked or executed.
+```cmd
+321CODE
+```
 
-## Local model notes
+Useful commands:
 
-GGUF files require a compatible inference runtime such as llama.cpp. A GGUF file alone is not an executable model server. The local server is configured to listen on `127.0.0.1:8080`.
+- `321 --version` — show the installed version.
+- `321 --doctor` — check the installation.
+- `321 --reset-setup` — show the AI setup wizard again.
 
-## Safety and privacy
+## First launch: choose an AI source
 
-- AI-generated code is not executed automatically.
-- The initial Terminal tab only permits a small allowlist of inspection commands.
-- API credentials are stored in the user's local configuration file; never commit API keys to GitHub.
-- Use only model files and runtime binaries from sources you trust.
+1. **Local GGUF** — select a local `.gguf` file and a compatible `llama-server.exe`.
+2. **API** — enter a connection name, OpenAI-compatible Base URL, model name and API key.
+3. **Hugging Face** — paste a model repository or file link. If the repository contains multiple GGUF files, enter the exact filename.
+
+The API test sends a short generation request with a two-second network timeout. Local models are checked through the local server and a short generation request; a large model that cannot start or answer within the short test window will show an error instead of being marked as connected. Hugging Face metadata checks are quick, but downloading a model can take much longer and depends on its size and your connection.
+
+## Workspace
+
+The TUI includes:
+
+- Chat with file and folder attachments.
+- Agent workspace and permission settings.
+- Code editor.
+- Project folder browser.
+- GGUF model library.
+- API connection settings and test.
+- Controlled terminal with an allowlist of inspection commands.
+- Settings and session history.
+
+Text and source-code attachments can be read into a prompt. Binary attachments are listed but are not automatically executed. ZIP archives are not automatically unpacked. AI-generated code is never executed automatically.
+
+## Local GGUF
+
+A GGUF file needs a compatible inference runtime such as llama.cpp. The GGUF itself is not an executable. 321 Code can start the selected `llama-server.exe` on `127.0.0.1:8080`.
+
+## Security and privacy
+
+- API keys and settings are stored locally in the user's AppData folder; do not commit secrets to GitHub.
+- The private runtime and support data are kept outside the project folder.
+- The app does not run generated programs automatically.
+- The terminal initially allows only a small set of inspection commands.
+
+## Uninstall
+
+Run `powershell -NoProfile -ExecutionPolicy Bypass -File uninstall.ps1` from the extracted project folder. This removes the private runtime and command aliases, but does not delete model files stored elsewhere or your project folders.
 
 ## Current MVP limitations
 
-Agent automation, full code editing workflows, robust archive inspection, and multi-provider-specific API adapters are not complete yet. The initial API chat supports OpenAI-compatible chat-completions endpoints.
+The Agent tab is currently a workspace placeholder; autonomous multi-file editing, advanced diff review, full archive inspection, and provider-specific API adapters still need implementation. The API chat currently supports OpenAI-compatible chat-completions endpoints.
