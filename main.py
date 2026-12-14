@@ -1,26 +1,35 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QProcess, QThread, Signal, Qt
-from PySide6.QtGui import QAction, QFont
-from PySide6.QtWidgets import (
-    QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
-    QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
-    QPushButton, QPlainTextEdit, QScrollArea, QSizePolicy, QStackedWidget,
-    QVBoxLayout, QWidget, QFormLayout, QSpinBox, QCheckBox
+from textual import on
+from textual.app import App, ComposeResult
+from textual.containers import Container, Horizontal, Vertical, VerticalScroll
+from textual.screen import ModalScreen, Screen
+from textual.widgets import (
+    Button, Footer, Header, Input, Label, RichLog, Static, TabbedContent,
+    TabPane, TextArea
 )
 
 APP_NAME = "321 Code"
 APP_DIR = Path(os.getenv("APPDATA", str(Path.home()))) / "321Code"
 CONFIG_FILE = APP_DIR / "config.json"
 MODELS_FILE = APP_DIR / "models.json"
+DEFAULT_CONFIG = {
+    "source": "", "base_url": "", "model": "", "api_key": "",
+    "model_path": "", "llama_server": "", "project_dir": "",
+    "max_files": 20, "max_actions": 50, "require_approval": True,
+    "connection_ok": False
+}
 
 
 def read_json(path: Path, default):
@@ -35,516 +44,665 @@ def write_json(path: Path, data):
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
-DEFAULT_CONFIG = {
-    "base_url": "http://127.0.0.1:8080/v1",
-    "model": "local-model",
-    "api_key": "",
-    "max_files": 20,
-    "max_actions": 50,
-    "require_approval": True,
-    "project_dir": ""
-}
+def api_chat(base_url: str, model: str, api_key: str, messages: list[dict], timeout=90) -> str:
+    url = base_url.rstrip("/") + "/chat/completions"
+    payload = json.dumps({
+        "model": model or "local-model",
+        "messages": messages,
+        "temperature": 0.4
+    }).encode("utf-8")
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = "Bearer " + api_key
+    request = urllib.request.Request(url, data=payload, headers=headers, method="POST")
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        data = json.loads(response.read().decode("utf-8"))
+    content = data["choices"][0]["message"].get("content", "")
+    if isinstance(content, list):
+        content = "\n".join(str(part.get("text", part)) if isinstance(part, dict) else str(part) for part in content)
+    if not str(content).strip():
+        raise RuntimeError("API odpowiedziało, ale model zwrócił pustą odpowiedź.")
+    return str(content)
 
 
-class ChatWorker(QObject):
-    finished = Signal(str)
-    failed = Signal(str)
+def check_api(base_url: str, model: str, api_key: str) -> str:
+    return api_chat(base_url, model, api_key, [{"role": "user", "content": "Reply with a short connection test confirmation."}], timeout=45)
 
-    def __init__(self, base_url: str, model: str, api_key: str, messages: list):
-        super().__init__()
-        self.base_url = base_url.rstrip("/")
-        self.model = model
-        self.api_key = api_key
-        self.messages = messages
 
-    def run(self):
+def start_and_check_local(model_path: str, server_path: str) -> tuple[subprocess.Popen | None, str]:
+    model = Path(model_path)
+    server = Path(server_path)
+    if not model.is_file() or model.suffix.lower() != ".gguf":
+        raise RuntimeError("Nie znaleziono prawidłowego pliku GGUF.")
+    if not server.is_file():
+        raise RuntimeError("Nie znaleziono llama-server.exe. Wskaż plik wykonywalny llama.cpp.")
+    base_url = "http://127.0.0.1:8080/v1"
+    try:
+        check_api(base_url, "local-model", "")
+        return None, check_api(base_url, "local-model", "")
+    except Exception:
+        pass
+    log_path = APP_DIR / "llama-server.log"
+    APP_DIR.mkdir(parents=True, exist_ok=True)
+    log_handle = open(log_path, "ab")
+    process = subprocess.Popen(
+        [str(server), "--model", str(model), "--host", "127.0.0.1", "--port", "8080", "--ctx-size", "4096"],
+        stdout=log_handle, stderr=subprocess.STDOUT,
+        cwd=str(server.parent)
+    )
+    last_error = "Serwer nie uruchomił się."
+    import time
+    for _ in range(90):
+        if process.poll() is not None:
+            break
         try:
-            url = self.base_url + "/chat/completions"
-            payload = json.dumps({
-                "model": self.model,
-                "messages": self.messages,
-                "temperature": 0.6
-            }).encode("utf-8")
-            headers = {"Content-Type": "application/json"}
-            if self.api_key:
-                headers["Authorization"] = "Bearer " + self.api_key
-            req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
-            with urllib.request.urlopen(req, timeout=180) as response:
-                data = json.loads(response.read().decode("utf-8"))
-            answer = data["choices"][0]["message"].get("content", "")
-            self.finished.emit(answer or "(Model returned an empty response.)")
-        except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")[:1200]
-            self.failed.emit(f"API error {exc.code}: {detail}")
+            answer = check_api(base_url, "local-model", "")
+            return process, answer
         except Exception as exc:
-            self.failed.emit(f"Could not reach the model API: {exc}")
+            last_error = str(exc)
+            time.sleep(1)
+    if process.poll() is None:
+        process.terminate()
+    raise RuntimeError("Model nie przeszedł testu generowania. " + last_error + f" Log: {log_path}")
 
 
-class Page(QWidget):
-    def __init__(self, title: str, subtitle: str = ""):
+def parse_hf_link(value: str) -> tuple[str, str | None]:
+    parsed = urllib.parse.urlparse(value.strip())
+    if parsed.netloc.lower() not in ("huggingface.co", "www.huggingface.co"):
+        raise ValueError("Wklej link z huggingface.co.")
+    parts = [p for p in parsed.path.split("/") if p]
+    if len(parts) < 2:
+        raise ValueError("Link musi wskazywać repozytorium modelu na Hugging Face.")
+    repo = "/".join(parts[:2])
+    filename = None
+    if "blob" in parts:
+        idx = parts.index("blob")
+        if len(parts) > idx + 2:
+            filename = "/".join(parts[idx + 2:])
+    elif "resolve" in parts:
+        idx = parts.index("resolve")
+        if len(parts) > idx + 2:
+            filename = "/".join(parts[idx + 2:])
+    return repo, filename
+
+
+def download_hf_gguf(link: str, requested_file: str, token: str = "") -> Path:
+    repo, linked_file = parse_hf_link(link)
+    filename = requested_file.strip() or linked_file
+    headers = {"User-Agent": "321-Code/1.0"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    api_url = "https://huggingface.co/api/models/" + repo
+    req = urllib.request.Request(api_url, headers=headers)
+    with urllib.request.urlopen(req, timeout=30) as response:
+        info = json.loads(response.read().decode("utf-8"))
+    siblings = [item.get("rfilename", "") for item in info.get("siblings", [])]
+    ggufs = [name for name in siblings if name.lower().endswith(".gguf")]
+    if not filename:
+        if len(ggufs) == 1:
+            filename = ggufs[0]
+        elif len(ggufs) > 1:
+            preview = ", ".join(ggufs[:8])
+            raise RuntimeError("Repo zawiera kilka plików GGUF. Wpisz dokładną nazwę w polu GGUF filename. Dostępne: " + preview)
+        else:
+            raise RuntimeError("To repozytorium nie zawiera pliku .gguf. Wybierz repo z GGUF lub użyj API.")
+    if filename not in ggufs:
+        raise RuntimeError("Podany plik nie znajduje się na liście plików GGUF tego repozytorium.")
+    target_dir = APP_DIR / "models"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target = target_dir / (repo.replace("/", "__") + "__" + Path(filename).name)
+    if target.exists() and target.stat().st_size > 0:
+        return target
+    url = f"https://huggingface.co/{repo}/resolve/main/{urllib.parse.quote(filename, safe='/')}"
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=120) as response, open(target, "wb") as output:
+        while True:
+            chunk = response.read(1024 * 1024)
+            if not chunk:
+                break
+            output.write(chunk)
+    if target.stat().st_size == 0:
+        target.unlink(missing_ok=True)
+        raise RuntimeError("Pobrany plik jest pusty.")
+    return target
+
+
+class SetupScreen(ModalScreen[bool]):
+    CSS = """
+    SetupScreen { align: center middle; background: #08060dcc; }
+    #setup-card { width: 92%; max-width: 104; height: 90%; border: round #7544a8; background: #100b18; padding: 1 2; }
+    #setup-title { color: #e4caff; text-style: bold; text-align: center; padding: 1; }
+    #setup-subtitle { color: #a99ab9; text-align: center; padding-bottom: 1; }
+    .field-label { color: #c9a8ef; padding-top: 1; }
+    .hint { color: #9486a3; }
+    Input { border: round #49345f; background: #171020; }
+    Button { margin-top: 1; }
+    #setup-status { height: 3; color: #d7c2ef; padding: 1; }
+    TabbedContent { height: 1fr; }
+    TabPane { padding: 1; }
+    """
+    BINDINGS = [("escape", "cancel", "Cancel")]
+
+    def __init__(self, config: dict):
         super().__init__()
-        self.layout = QVBoxLayout(self)
-        self.layout.setContentsMargins(30, 26, 30, 26)
-        self.layout.setSpacing(16)
-        heading = QLabel(title)
-        heading.setObjectName("pageTitle")
-        self.layout.addWidget(heading)
-        if subtitle:
-            sub = QLabel(subtitle)
-            sub.setObjectName("muted")
-            self.layout.addWidget(sub)
+        self.config = config.copy()
+        self.pending_process = None
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="setup-card"):
+            yield Static("321 CODE  /  FIRST-TIME SETUP", id="setup-title")
+            yield Static("Najpierw wybierz AI. 321 Code sprawdzi, czy model naprawdę odpowiada.", id="setup-subtitle")
+            with TabbedContent(initial="local-tab"):
+                with TabPane("Local GGUF", id="local-tab"):
+                    yield Label("Ścieżka do pliku modelu .gguf", classes="field-label")
+                    yield Input(placeholder=r"C:\Models\model.gguf", id="local-model")
+                    yield Label("Ścieżka do llama-server.exe", classes="field-label")
+                    yield Input(placeholder=r"C:\llama.cpp\llama-server.exe", id="local-server")
+                    yield Static("GGUF wymaga silnika uruchomieniowego llama.cpp. Sam plik nie uruchamia modelu.", classes="hint")
+                    yield Button("TESTUJ MODEL I POŁĄCZ", id="test-local", variant="primary")
+                with TabPane("API", id="api-tab"):
+                    yield Label("Nazwa połączenia", classes="field-label")
+                    yield Input(placeholder="Moje API", id="api-name")
+                    yield Label("API Base URL (np. https://.../v1)", classes="field-label")
+                    yield Input(placeholder="https://api.example.com/v1", id="api-url")
+                    yield Label("Nazwa modelu", classes="field-label")
+                    yield Input(placeholder="model-name", id="api-model")
+                    yield Label("API Key (opcjonalnie)", classes="field-label")
+                    yield Input(placeholder="Wklej klucz API", password=True, id="api-key")
+                    yield Button("TESTUJ API I POŁĄCZ", id="test-api", variant="primary")
+                with TabPane("Hugging Face", id="hf-tab"):
+                    yield Label("Link do repozytorium lub pliku modelu", classes="field-label")
+                    yield Input(placeholder="https://huggingface.co/owner/model", id="hf-link")
+                    yield Label("Nazwa pliku GGUF (jeśli repo ma kilka)", classes="field-label")
+                    yield Input(placeholder="model-Q4_K_M.gguf", id="hf-file")
+                    yield Label("Token HF (tylko jeśli model jest gated)", classes="field-label")
+                    yield Input(placeholder="HF token", password=True, id="hf-token")
+                    yield Label("Ścieżka do llama-server.exe", classes="field-label")
+                    yield Input(placeholder=r"C:\llama.cpp\llama-server.exe", id="hf-server")
+                    yield Static("Link HF służy do pobrania GGUF. Następnie 321 Code uruchomi go lokalnie i wykona test.", classes="hint")
+                    yield Button("POBIERZ, TESTUJ I POŁĄCZ", id="test-hf", variant="primary")
+            yield Static("Status: oczekiwanie na wybór źródła AI.", id="setup-status")
+            yield Button("ANULUJ", id="cancel-setup", variant="default")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "cancel-setup":
+            self.dismiss(False)
+        elif event.button.id == "test-local":
+            self.run_local_test()
+        elif event.button.id == "test-api":
+            self.run_api_test()
+        elif event.button.id == "test-hf":
+            self.run_hf_test()
+
+    def status(self, message: str, good: bool = False):
+        label = self.query_one("#setup-status", Static)
+        label.update(("✓ " if good else "⚠ ") + message)
+
+    async def run_local_test(self):
+        model = self.query_one("#local-model", Input).value.strip()
+        server = self.query_one("#local-server", Input).value.strip()
+        self.status("Sprawdzam pliki i uruchamiam model…")
+        try:
+            process, answer = await asyncio.to_thread(start_and_check_local, model, server)
+            self.pending_process = process
+            self.config.update({
+                "source": "local", "model": "local-model", "base_url": "http://127.0.0.1:8080/v1",
+                "api_key": "", "model_path": model, "llama_server": server, "connection_ok": True
+            })
+            write_json(CONFIG_FILE, self.config)
+            self.status("Model działa i wygenerował odpowiedź testową. " + answer[:100].replace("\n", " "), True)
+            self.dismiss(True)
+        except Exception as exc:
+            self.status(str(exc))
+
+    async def run_api_test(self):
+        name = self.query_one("#api-name", Input).value.strip() or "Custom API"
+        url = self.query_one("#api-url", Input).value.strip()
+        model = self.query_one("#api-model", Input).value.strip()
+        key = self.query_one("#api-key", Input).value.strip()
+        if not url or not model:
+            self.status("Podaj Base URL oraz nazwę modelu.")
+            return
+        self.status("Wysyłam testowe zapytanie do API…")
+        try:
+            answer = await asyncio.to_thread(check_api, url, model, key)
+            self.config.update({
+                "source": "api", "connection_name": name, "base_url": url,
+                "model": model, "api_key": key, "model_path": "",
+                "connection_ok": True
+            })
+            write_json(CONFIG_FILE, self.config)
+            self.status("API działa i model odpowiedział. " + answer[:100].replace("\n", " "), True)
+            self.dismiss(True)
+        except Exception as exc:
+            self.status("Test API nieudany: " + str(exc))
+
+    async def run_hf_test(self):
+        link = self.query_one("#hf-link", Input).value.strip()
+        filename = self.query_one("#hf-file", Input).value.strip()
+        token = self.query_one("#hf-token", Input).value.strip()
+        server = self.query_one("#hf-server", Input).value.strip()
+        if not link or not server:
+            self.status("Podaj link Hugging Face oraz ścieżkę do llama-server.exe.")
+            return
+        self.status("Sprawdzam repozytorium i pobieram plik GGUF. Duże modele mogą pobierać się długo…")
+        try:
+            model_path = await asyncio.to_thread(download_hf_gguf, link, filename, token)
+            process, answer = await asyncio.to_thread(start_and_check_local, str(model_path), server)
+            self.pending_process = process
+            repo, _ = parse_hf_link(link)
+            self.config.update({
+                "source": "huggingface", "hf_repo": repo, "model": "local-model",
+                "base_url": "http://127.0.0.1:8080/v1", "api_key": "",
+                "model_path": str(model_path), "llama_server": server, "connection_ok": True
+            })
+            models = read_json(MODELS_FILE, [])
+            if not any(item.get("path") == str(model_path) for item in models):
+                models.append({"name": Path(model_path).stem, "path": str(model_path), "source": "huggingface"})
+                write_json(MODELS_FILE, models)
+            write_json(CONFIG_FILE, self.config)
+            self.status("Pobrano GGUF. Lokalny model działa i przeszedł test. " + answer[:90].replace("\n", " "), True)
+            self.dismiss(True)
+        except Exception as exc:
+            self.status("Hugging Face / model test failed: " + str(exc))
 
 
-class MainWindow(QMainWindow):
+class ConfirmScreen(ModalScreen[bool]):
+    CSS = """
+    ConfirmScreen { align: center middle; background: #08060dcc; }
+    #confirm-box { width: 64; border: round #7544a8; background: #100b18; padding: 2; }
+    """
+    def __init__(self, message: str):
+        super().__init__()
+        self.message = message
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="confirm-box"):
+            yield Static(self.message)
+            with Horizontal():
+                yield Button("Cancel", id="no")
+                yield Button("Confirm", id="yes", variant="primary")
+
+    def on_button_pressed(self, event: Button.Pressed):
+        self.dismiss(event.button.id == "yes")
+
+
+class MainScreen(Screen):
+    BINDINGS = [("ctrl+q", "app.quit", "Quit")]
+    def __init__(self, config: dict):
+        super().__init__()
+        self.config = config
+        self.messages: list[dict] = []
+        self.attachments: list[str] = []
+
+    def compose(self) -> ComposeResult:
+        yield Header(show_clock=True)
+        with Vertical(id="shell"):
+            with Horizontal(id="brandbar"):
+                yield Static("[b #d9b8ff]321[/] [bold #f2eaff]CODE[/]  [#9a88ac]AI DEVELOPMENT STUDIO[/]", markup=True)
+                yield Static("● CONNECTED", id="connection-status")
+            with TabbedContent(initial="chat-tab", id="main-tabs"):
+                with TabPane("✦ Chat", id="chat-tab"):
+                    with Vertical(id="chat-layout"):
+                        yield Static("WELCOME TO 321 CODE", classes="hero")
+                        yield Static("Your AI development workspace  •  " + self.config.get("model", "No model"), id="chat-model")
+                        yield RichLog(id="chat-log", wrap=True, markup=True, highlight=True)
+                        yield Static("No attachments", id="attachment-list")
+                        with Horizontal(id="chat-actions"):
+                            yield Button("＋ Attach files", id="attach-files")
+                            yield Button("＋ Add folder", id="attach-folder")
+                            yield Button("Clear", id="clear-attachments")
+                        with Horizontal(id="chat-input-row"):
+                            yield Input(placeholder="Ask 321 Code to explain, write or debug code…", id="chat-input")
+                            yield Button("SEND ↗", id="send-chat", variant="primary")
+                        yield Static("Files are attached to the message for analysis. Generated code is never executed automatically.", classes="hint")
+                with TabPane("◈ Agent", id="agent-tab"):
+                    yield Static("AGENT WORKSPACE", classes="hero")
+                    yield Static("Agent permissions and task boundaries", classes="subhero")
+                    yield Static("Agent mode is being built. Changes will require review and approval before files are modified.")
+                    yield Static(f"Max files per task: {self.config.get('max_files', 20)}")
+                    yield Static(f"Max actions per task: {self.config.get('max_actions', 50)}")
+                    yield Static("Approval required: " + ("Yes" if self.config.get("require_approval", True) else "No"))
+                with TabPane("</> Code", id="code-tab"):
+                    yield Static("CODE EDITOR", classes="hero")
+                    yield Input(placeholder="File name (e.g. main.py)", id="code-filename")
+                    yield TextArea("# Open or paste code here", id="code-editor", language="python")
+                    yield Button("Save into selected project", id="save-code", variant="primary")
+                    yield Static("Review code before running it.", classes="hint")
+                with TabPane("▣ Projects", id="projects-tab"):
+                    yield Static("PROJECT WORKSPACE", classes="hero")
+                    yield Input(value=self.config.get("project_dir", ""), placeholder="Project folder path", id="project-path")
+                    with Horizontal():
+                        yield Button("Choose folder", id="choose-project", variant="primary")
+                        yield Button("Refresh files", id="refresh-project")
+                    yield RichLog(id="project-files", wrap=True, markup=True)
+                with TabPane("◉ Models", id="models-tab"):
+                    yield Static("MODEL LIBRARY", classes="hero")
+                    yield Static("GGUF models registered on this device")
+                    yield RichLog(id="model-list", wrap=True, markup=True)
+                    yield Input(placeholder="Path to .gguf file", id="model-path")
+                    with Horizontal():
+                        yield Button("Import GGUF", id="import-gguf", variant="primary")
+                        yield Button("Check active model", id="check-active")
+                with TabPane("⌘ Terminal", id="terminal-tab"):
+                    yield Static("CONTROLLED TERMINAL", classes="hero")
+                    yield Static("Only a small allowlist of inspection commands is enabled in this first TUI build.")
+                    yield Input(placeholder="git status / git log -5 --oneline / python --version / dir", id="terminal-command")
+                    yield Button("Run approved command", id="run-command", variant="primary")
+                    yield RichLog(id="terminal-output", wrap=True, markup=False)
+                with TabPane("⚙ Settings", id="settings-tab"):
+                    yield Static("SETTINGS", classes="hero")
+                    yield Label("Maximum files per task")
+                    yield Input(value=str(self.config.get("max_files", 20)), id="max-files")
+                    yield Label("Maximum actions per task")
+                    yield Input(value=str(self.config.get("max_actions", 50)), id="max-actions")
+                    yield Button("Require approval: ON", id="toggle-approval")
+                    yield Button("Save settings", id="save-settings", variant="primary")
+                with TabPane("☷ History", id="history-tab"):
+                    yield Static("CHAT HISTORY", classes="hero")
+                    yield Static("Conversation history is kept for this running session in this initial version.")
+                    yield RichLog(id="history-log", wrap=True, markup=True)
+            yield Static("321 CODE TEAM  •  YOUR MODELS  •  YOUR RULES", id="statusbar")
+        yield Footer()
+
+    def on_mount(self):
+        self.refresh_models()
+        self.refresh_project()
+        self.query_one("#chat-log", RichLog).write("[bold #c9a5f1]321 Code AI[/]  Connected. What are we building?")
+        self.query_one("#history-log", RichLog).write("Session started.")
+
+    def refresh_models(self):
+        log = self.query_one("#model-list", RichLog)
+        log.clear()
+        models = read_json(MODELS_FILE, [])
+        if not models:
+            log.write("No imported GGUF models yet.")
+        for item in models:
+            active = "  [green]ACTIVE[/]" if item.get("path") == self.config.get("model_path") else ""
+            log.write(f"[#d3b3f5]{item.get('name','GGUF')}[/]{active}\n{item.get('path','')}")
+
+    def refresh_project(self):
+        log = self.query_one("#project-files", RichLog)
+        log.clear()
+        path = Path(self.query_one("#project-path", Input).value.strip())
+        if not path.is_dir():
+            log.write("Choose a valid project folder to list files.")
+            return
+        for item in sorted(path.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))[:250]:
+            log.write(("📁 " if item.is_dir() else "📄 ") + item.name)
+
+    def on_button_pressed(self, event: Button.Pressed):
+        action = event.button.id
+        if action == "attach-files":
+            self.pick_files()
+        elif action == "attach-folder":
+            self.pick_folder()
+        elif action == "clear-attachments":
+            self.attachments.clear()
+            self.update_attachments()
+        elif action == "send-chat":
+            self.send_chat()
+        elif action == "choose-project":
+            folder = self.tk_folder()
+            if folder:
+                self.query_one("#project-path", Input).value = folder
+                self.config["project_dir"] = folder
+                write_json(CONFIG_FILE, self.config)
+                self.refresh_project()
+        elif action == "refresh-project":
+            self.refresh_project()
+        elif action == "import-gguf":
+            self.import_gguf()
+        elif action == "check-active":
+            self.check_active()
+        elif action == "run-command":
+            self.run_command()
+        elif action == "save-code":
+            self.save_code()
+        elif action == "toggle-approval":
+            self.config["require_approval"] = not self.config.get("require_approval", True)
+            event.button.label = "Require approval: " + ("ON" if self.config["require_approval"] else "OFF")
+        elif action == "save-settings":
+            self.save_settings()
+
+    def pick_files(self):
+        paths = self.tk_files()
+        for path in paths:
+            if path not in self.attachments:
+                self.attachments.append(path)
+        self.update_attachments()
+
+    def pick_folder(self):
+        folder = self.tk_folder()
+        if folder and folder not in self.attachments:
+            self.attachments.append(folder)
+            self.update_attachments()
+
+    def tk_files(self):
+        try:
+            import tkinter as tk
+            from tkinter import filedialog
+            root = tk.Tk()
+            root.withdraw()
+            root.attributes("-topmost", True)
+            paths = filedialog.askopenfilenames(title="Attach files to 321 Code")
+            root.destroy()
+            return list(paths)
+        except Exception as exc:
+            self.notify(f"File picker error: {exc}", severity="error")
+            return []
+
+    def tk_folder(self):
+        try:
+            import tkinter as tk
+            from tkinter import filedialog
+            root = tk.Tk()
+            root.withdraw()
+            root.attributes("-topmost", True)
+            folder = filedialog.askdirectory(title="Choose folder")
+            root.destroy()
+            return folder
+        except Exception as exc:
+            self.notify(f"Folder picker error: {exc}", severity="error")
+            return ""
+
+    def update_attachments(self):
+        label = self.query_one("#attachment-list", Static)
+        if not self.attachments:
+            label.update("No attachments")
+        else:
+            label.update("ATTACHMENTS  •  " + "  |  ".join(Path(p).name for p in self.attachments))
+
+    async def send_chat(self):
+        prompt = self.query_one("#chat-input", Input).value.strip()
+        if not prompt:
+            return
+        log = self.query_one("#chat-log", RichLog)
+        log.write(f"\n[bold #d8b8ff]YOU[/]\n{prompt}")
+        if self.attachments:
+            attachment_text = []
+            for item in self.attachments:
+                path = Path(item)
+                if path.is_file() and path.suffix.lower() in {".txt", ".py", ".lua", ".js", ".ts", ".json", ".md", ".java", ".html", ".css", ".xml", ".yml", ".yaml", ".toml", ".csv"}:
+                    try:
+                        content = path.read_text(encoding="utf-8", errors="replace")[:12000]
+                        attachment_text.append(f"\n\n[ATTACHMENT: {path.name}]\n{content}")
+                    except OSError:
+                        attachment_text.append(f"\n[ATTACHMENT: {path.name} - could not read]")
+                elif path.is_dir():
+                    names = [p.name for p in list(path.iterdir())[:100]]
+                    attachment_text.append(f"\n[FOLDER: {path}]\nItems: {', '.join(names)}")
+                else:
+                    attachment_text.append(f"\n[ATTACHMENT: {path.name} - binary file; contents not decoded]")
+            prompt += "\n\nAttached files/folders:\n" + "\n".join(attachment_text)
+        self.messages.append({"role": "user", "content": prompt})
+        self.query_one("#chat-input", Input).value = ""
+        self.query_one("#send-chat", Button).disabled = True
+        log.write("[#ad8bea]321 Code is thinking…[/]")
+        try:
+            answer = await asyncio.to_thread(api_chat, self.config["base_url"], self.config["model"], self.config.get("api_key", ""), self.messages[-20:])
+            self.messages.append({"role": "assistant", "content": answer})
+            log.write(f"\n[bold #c7a2f1]321 CODE AI[/]\n{answer}")
+            self.query_one("#history-log", RichLog).write(f"[#c7a2f1]YOU:[/] {prompt[:300]}\n[#c7a2f1]AI:[/] {answer[:700]}")
+            self.attachments.clear()
+            self.update_attachments()
+        except Exception as exc:
+            log.write(f"[bold red]Connection error:[/] {exc}")
+        finally:
+            self.query_one("#send-chat", Button).disabled = False
+
+    def import_gguf(self):
+        path = self.query_one("#model-path", Input).value.strip()
+        if not path:
+            chosen = self.tk_files()
+            path = chosen[0] if chosen else ""
+        if not path:
+            return
+        file = Path(path)
+        if not file.is_file() or file.suffix.lower() != ".gguf":
+            self.notify("Choose an existing .gguf file.", severity="error")
+            return
+        models = read_json(MODELS_FILE, [])
+        if not any(item.get("path") == str(file) for item in models):
+            models.append({"name": file.stem, "path": str(file), "source": "local"})
+            write_json(MODELS_FILE, models)
+        self.refresh_models()
+        self.notify("GGUF added to the library. To activate it, configure its llama.cpp server in setup.")
+
+    async def check_active(self):
+        try:
+            await asyncio.to_thread(check_api, self.config["base_url"], self.config["model"], self.config.get("api_key", ""))
+            self.notify("Active model passed the response test.", severity="information")
+        except Exception as exc:
+            self.notify("Model check failed: " + str(exc), severity="error")
+
+    async def run_command(self):
+        command = self.query_one("#terminal-command", Input).value.strip()
+        allowed = {"git status", "git log -5 --oneline", "python --version", "py --version", "dir"}
+        if command not in allowed:
+            self.notify("Command blocked. Only listed inspection commands are allowed.", severity="warning")
+            return
+        folder = self.config.get("project_dir") or str(Path.home())
+        if not await self.app.push_screen_wait(ConfirmScreen(f"Run command in {folder}?\n\n{command}")):
+            return
+        try:
+            result = await asyncio.to_thread(
+                subprocess.run, command, cwd=folder, shell=True, capture_output=True,
+                text=True, timeout=20
+            )
+            output = (result.stdout or "") + (result.stderr or "")
+            self.query_one("#terminal-output", RichLog).write(f"> {command}\n{output or '(no output)'}")
+        except Exception as exc:
+            self.query_one("#terminal-output", RichLog).write(f"Command error: {exc}")
+
+    def save_code(self):
+        folder = self.config.get("project_dir")
+        filename = self.query_one("#code-filename", Input).value.strip()
+        if not folder or not Path(folder).is_dir():
+            self.notify("Choose a project folder first.", severity="warning")
+            return
+        if not filename or Path(filename).name != filename:
+            self.notify("Enter a simple file name, not a path.", severity="warning")
+            return
+        target = Path(folder) / filename
+        if target.exists():
+            self.notify("File already exists. This MVP will not overwrite it.", severity="warning")
+            return
+        content = self.query_one("#code-editor", TextArea).text
+        target.write_text(content, encoding="utf-8")
+        self.notify(f"Created {target.name}")
+
+    def save_settings(self):
+        try:
+            self.config["max_files"] = max(1, min(500, int(self.query_one("#max-files", Input).value)))
+            self.config["max_actions"] = max(1, min(1000, int(self.query_one("#max-actions", Input).value)))
+        except ValueError:
+            self.notify("Limits must be whole numbers.", severity="error")
+            return
+        write_json(CONFIG_FILE, self.config)
+        self.notify("Settings saved locally.")
+
+    async def on_unmount(self):
+        process = getattr(self.app, "local_process", None)
+        if process and process.poll() is None:
+            process.terminate()
+
+
+class MainApp(App):
+    TITLE = "321 Code"
+    SUB_TITLE = "AI Development Studio"
+    CSS = """
+    Screen { background: #0b0810; color: #eee8f5; }
+    Header { background: #171020; color: #e7d5ff; }
+    Footer { background: #171020; color: #bca4d4; }
+    #shell { height: 1fr; padding: 0 1; }
+    #brandbar { height: 3; background: #120d1a; border: round #3b294d; padding: 0 2; content-align: left middle; }
+    #brandbar Static { width: 1fr; content-align: left middle; }
+    #connection-status { color: #8fe0b0; width: auto; content-align: right middle; }
+    TabbedContent { height: 1fr; border: round #4b3264; background: #100c16; }
+    Tab { background: #1b1424; color: #b9a7ca; }
+    Tab.-active { background: #60358b; color: #ffffff; }
+    TabPane { padding: 1 2; }
+    .hero { color: #e0c5ff; text-style: bold; padding: 1 0; }
+    .subhero { color: #a995bd; padding-bottom: 1; }
+    .hint { color: #9889a7; padding-top: 1; }
+    #chat-layout { height: 1fr; }
+    #chat-model { color: #b99bdb; padding-bottom: 1; }
+    #chat-log { height: 1fr; border: round #3b2b4d; background: #0d0a12; padding: 1; }
+    #attachment-list { height: 2; color: #c6a9e8; }
+    #chat-actions { height: 3; }
+    #chat-input-row { height: 3; }
+    #chat-input { width: 1fr; }
+    #send-chat { width: 18; }
+    Input { border: round #48345d; background: #171020; }
+    TextArea { height: 1fr; border: round #48345d; background: #0e0a13; }
+    Button { background: #241a30; border: round #60427b; color: #e7d9f4; }
+    Button:hover { background: #3a2750; }
+    Button.-primary { background: #713bc0; border: round #a77bd5; color: white; }
+    #statusbar { height: 1; color: #8c7c9c; text-align: center; }
+    RichLog { border: round #3b2b4d; background: #0d0a12; }
+    Label { color: #c5a6e8; }
+    """
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("321 Code")
-        self.resize(1240, 800)
-        self.setMinimumSize(900, 620)
         self.config = read_json(CONFIG_FILE, DEFAULT_CONFIG.copy())
         for key, value in DEFAULT_CONFIG.items():
             self.config.setdefault(key, value)
-        self.models = read_json(MODELS_FILE, [])
-        self.chat_messages = []
-        self.server = QProcess(self)
-        self.server.setProcessChannelMode(QProcess.MergedChannels)
-        self.server.readyReadStandardOutput.connect(self.read_server_output)
-        self.server.finished.connect(self.server_finished)
-        self.worker_thread = None
-        self.worker = None
-        self.build_ui()
-        self.apply_style()
-        self.refresh_models()
-        self.show_page(0)
+        self.local_process = None
 
-    def build_ui(self):
-        root = QWidget()
-        root_layout = QHBoxLayout(root)
-        root_layout.setContentsMargins(0, 0, 0, 0)
-        root_layout.setSpacing(0)
+    def on_mount(self):
+        if not self.config.get("connection_ok"):
+            self.push_screen(SetupScreen(self.config), self.setup_finished)
+        else:
+            self.verify_saved_connection()
 
-        sidebar = QFrame()
-        sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(228)
-        side = QVBoxLayout(sidebar)
-        side.setContentsMargins(16, 20, 16, 18)
-        side.setSpacing(8)
-
-        brand = QHBoxLayout()
-        logo = QLabel("321")
-        logo.setObjectName("logo")
-        brand_text = QVBoxLayout()
-        name = QLabel("321 CODE")
-        name.setObjectName("brand")
-        caption = QLabel("AI DEVELOPMENT STUDIO")
-        caption.setObjectName("tiny")
-        brand_text.addWidget(name)
-        brand_text.addWidget(caption)
-        brand.addWidget(logo)
-        brand.addLayout(brand_text)
-        brand.addStretch()
-        side.addLayout(brand)
-
-        status = QLabel("●  WORKSPACE READY")
-        status.setObjectName("status")
-        side.addWidget(status)
-        side.addSpacing(20)
-
-        self.nav = QListWidget()
-        self.nav.setObjectName("navigation")
-        for label, icon in [
-            ("Chat", "✦"), ("Models", "◈"), ("Projects", "▣"),
-            ("Terminal", ">_"), ("Settings", "⚙")
-        ]:
-            item = QListWidgetItem(f"{icon}    {label}")
-            self.nav.addItem(item)
-        self.nav.currentRowChanged.connect(self.show_page)
-        side.addWidget(self.nav, 1)
-
-        side.addWidget(QLabel("321 CODE TEAM"))
-        footer = QLabel("YOUR MODELS  •  YOUR RULES")
-        footer.setObjectName("tiny")
-        side.addWidget(footer)
-
-        self.stack = QStackedWidget()
-        self.chat_page = self.make_chat_page()
-        self.models_page = self.make_models_page()
-        self.projects_page = self.make_projects_page()
-        self.terminal_page = self.make_terminal_page()
-        self.settings_page = self.make_settings_page()
-        for page in [self.chat_page, self.models_page, self.projects_page,
-                     self.terminal_page, self.settings_page]:
-            self.stack.addWidget(page)
-
-        root_layout.addWidget(sidebar)
-        root_layout.addWidget(self.stack, 1)
-        self.setCentralWidget(root)
-
-    def make_chat_page(self):
-        page = Page("Welcome to 321 Code", "Your AI coding workspace. Connect a model and start building.")
-        top = QHBoxLayout()
-        self.chat_model_label = QLabel("MODEL  •  Not connected")
-        self.chat_model_label.setObjectName("chip")
-        top.addWidget(self.chat_model_label)
-        top.addStretch()
-        page.layout.addLayout(top)
-
-        self.chat_view = QPlainTextEdit()
-        self.chat_view.setReadOnly(True)
-        self.chat_view.setObjectName("chatView")
-        self.chat_view.setPlaceholderText("Your conversation will appear here…")
-        page.layout.addWidget(self.chat_view, 1)
-
-        row = QHBoxLayout()
-        self.chat_input = QLineEdit()
-        self.chat_input.setPlaceholderText("Ask 321 Code to explain, write or debug code…")
-        self.chat_input.returnPressed.connect(self.send_message)
-        self.send_button = QPushButton("Send  ↗")
-        self.send_button.setObjectName("primary")
-        self.send_button.clicked.connect(self.send_message)
-        row.addWidget(self.chat_input, 1)
-        row.addWidget(self.send_button)
-        page.layout.addLayout(row)
-        hint = QLabel("AI suggestions are not executed automatically. Review code before running it.")
-        hint.setObjectName("tiny")
-        page.layout.addWidget(hint)
-        return page
-
-    def make_models_page(self):
-        page = Page("Model Manager", "Import local GGUF files or connect an OpenAI-compatible API.")
-        card = QFrame()
-        card.setObjectName("panel")
-        layout = QVBoxLayout(card)
-        title = QLabel("YOUR MODELS")
-        title.setObjectName("sectionTitle")
-        layout.addWidget(title)
-        self.model_list = QListWidget()
-        self.model_list.setMinimumHeight(190)
-        layout.addWidget(self.model_list)
-        actions = QHBoxLayout()
-        import_btn = QPushButton("＋  Import GGUF")
-        import_btn.setObjectName("primary")
-        import_btn.clicked.connect(self.import_gguf)
-        remove_btn = QPushButton("Remove selected")
-        remove_btn.clicked.connect(self.remove_model)
-        actions.addWidget(import_btn)
-        actions.addWidget(remove_btn)
-        actions.addStretch()
-        layout.addLayout(actions)
-        page.layout.addWidget(card)
-
-        server_card = QFrame()
-        server_card.setObjectName("panel")
-        form = QVBoxLayout(server_card)
-        heading = QLabel("LOCAL GGUF RUNTIME")
-        heading.setObjectName("sectionTitle")
-        form.addWidget(heading)
-        self.server_path = QLineEdit()
-        self.server_path.setPlaceholderText("Path to llama-server.exe")
-        browse = QPushButton("Browse")
-        browse.clicked.connect(self.browse_server)
-        server_row = QHBoxLayout()
-        server_row.addWidget(self.server_path, 1)
-        server_row.addWidget(browse)
-        form.addLayout(server_row)
-        self.start_server_btn = QPushButton("▶  Start local model")
-        self.start_server_btn.setObjectName("primary")
-        self.start_server_btn.clicked.connect(self.start_local_model)
-        form.addWidget(self.start_server_btn)
-        self.server_log = QPlainTextEdit()
-        self.server_log.setReadOnly(True)
-        self.server_log.setMaximumHeight(100)
-        self.server_log.setPlaceholderText("Local server output…")
-        form.addWidget(self.server_log)
-        page.layout.addWidget(server_card)
-        page.layout.addStretch()
-        return page
-
-    def make_projects_page(self):
-        page = Page("Projects", "Choose the folder where you keep your code.")
-        card = QFrame()
-        card.setObjectName("panel")
-        layout = QVBoxLayout(card)
-        layout.addWidget(QLabel("CURRENT WORKSPACE"))
-        self.project_path = QLineEdit(self.config.get("project_dir", ""))
-        self.project_path.setReadOnly(True)
-        row = QHBoxLayout()
-        row.addWidget(self.project_path, 1)
-        choose = QPushButton("Choose folder")
-        choose.setObjectName("primary")
-        choose.clicked.connect(self.choose_project)
-        row.addWidget(choose)
-        layout.addLayout(row)
-        self.project_info = QLabel("No project folder selected.")
-        self.project_info.setObjectName("muted")
-        layout.addWidget(self.project_info)
-        page.layout.addWidget(card)
-        page.layout.addStretch()
-        self.update_project_info()
-        return page
-
-    def make_terminal_page(self):
-        page = Page("Terminal", "A controlled command area. Commands require confirmation.")
-        panel = QFrame()
-        panel.setObjectName("panel")
-        layout = QVBoxLayout(panel)
-        info = QLabel("For this first version, terminal commands are limited to safe project-inspection commands.")
-        info.setObjectName("muted")
-        info.setWordWrap(True)
-        layout.addWidget(info)
-        self.terminal_output = QPlainTextEdit()
-        self.terminal_output.setReadOnly(True)
-        self.terminal_output.setPlaceholderText("Command output…")
-        layout.addWidget(self.terminal_output)
-        self.terminal_command = QComboBox()
-        self.terminal_command.setEditable(True)
-        self.terminal_command.addItems(["git status", "git log -5 --oneline", "python --version", "dir"])
-        run = QPushButton("Run approved command")
-        run.setObjectName("primary")
-        run.clicked.connect(self.run_safe_command)
-        layout.addWidget(self.terminal_command)
-        layout.addWidget(run)
-        page.layout.addWidget(panel, 1)
-        return page
-
-    def make_settings_page(self):
-        page = Page("Settings", "Configure your model connection and agent boundaries.")
-        panel = QFrame()
-        panel.setObjectName("panel")
-        form = QFormLayout(panel)
-        self.api_url = QLineEdit(self.config["base_url"])
-        self.api_model = QLineEdit(self.config["model"])
-        self.api_key = QLineEdit(self.config["api_key"])
-        self.api_key.setEchoMode(QLineEdit.Password)
-        self.max_files = QSpinBox()
-        self.max_files.setRange(1, 500)
-        self.max_files.setValue(int(self.config["max_files"]))
-        self.max_actions = QSpinBox()
-        self.max_actions.setRange(1, 1000)
-        self.max_actions.setValue(int(self.config["max_actions"]))
-        self.approval = QCheckBox("Require approval before agent changes")
-        self.approval.setChecked(bool(self.config["require_approval"]))
-        form.addRow("API base URL", self.api_url)
-        form.addRow("Model name", self.api_model)
-        form.addRow("API key (optional)", self.api_key)
-        form.addRow("Maximum files per task", self.max_files)
-        form.addRow("Maximum actions per task", self.max_actions)
-        form.addRow("", self.approval)
-        save = QPushButton("Save settings")
-        save.setObjectName("primary")
-        save.clicked.connect(self.save_settings)
-        page.layout.addWidget(panel)
-        page.layout.addWidget(save, 0, Qt.AlignLeft)
-        note = QLabel("API keys and preferences stay in your local AppData folder, not in this GitHub repository.")
-        note.setObjectName("tiny")
-        note.setWordWrap(True)
-        page.layout.addWidget(note)
-        page.layout.addStretch()
-        return page
-
-    def apply_style(self):
-        self.setStyleSheet("""
-            QWidget { background:#0c0a11; color:#eee9f5; font-family:'Segoe UI'; font-size:10pt; }
-            #sidebar { background:#100c18; border-right:1px solid #2b2038; }
-            #logo { background:#7138c8; color:white; border-radius:10px; padding:8px; font-size:17pt; font-weight:800; }
-            #brand { font-size:14pt; font-weight:800; letter-spacing:1px; }
-            #tiny { color:#887d98; font-size:8pt; }
-            #muted { color:#a99db8; }
-            #status { color:#a78bca; font-size:8pt; }
-            #pageTitle { font-size:25pt; font-weight:750; }
-            #sectionTitle { color:#c8a9f4; font-weight:700; letter-spacing:1px; }
-            #navigation { border:0; background:transparent; outline:0; }
-            #navigation::item { padding:13px 10px; border-radius:8px; color:#b6aabe; }
-            #navigation::item:selected { background:#2a1b3c; color:#e4ccff; border-left:3px solid #a56bea; }
-            #panel { background:#15111d; border:1px solid #30243d; border-radius:13px; }
-            #chip { background:#21182d; color:#d5b9fa; border:1px solid #493363; border-radius:8px; padding:7px 11px; }
-            QLineEdit, QComboBox, QSpinBox { background:#100d16; border:1px solid #3a2c49; border-radius:8px; padding:10px; selection-background-color:#7041a7; }
-            QPlainTextEdit, QListWidget { background:#100d16; border:1px solid #30243d; border-radius:9px; padding:9px; }
-            QPushButton { background:#241b30; border:1px solid #49365e; border-radius:8px; padding:10px 15px; }
-            QPushButton:hover { background:#342348; border-color:#8659b7; }
-            QPushButton#primary { background:#7138c8; border:1px solid #8e5cda; color:white; font-weight:700; }
-            QPushButton#primary:hover { background:#8450d4; }
-            QCheckBox { spacing:9px; }
-            QCheckBox::indicator { width:17px; height:17px; }
-            QCheckBox::indicator:checked { background:#8a50d1; border:1px solid #b68be8; }
-        """)
-
-    def show_page(self, index):
-        if index < 0:
-            return
-        self.stack.setCurrentIndex(index)
-
-    def append_chat(self, speaker, message):
-        self.chat_view.appendPlainText(f"{speaker}\n{message}\n")
-
-    def send_message(self):
-        prompt = self.chat_input.text().strip()
-        if not prompt or (self.worker_thread and self.worker_thread.isRunning()):
-            return
-        self.chat_input.clear()
-        self.append_chat("YOU", prompt)
-        self.chat_messages.append({"role": "user", "content": prompt})
-        self.send_button.setEnabled(False)
-        self.send_button.setText("Thinking…")
-        self.worker_thread = QThread()
-        self.worker = ChatWorker(
-            self.config["base_url"], self.config["model"],
-            self.config["api_key"], self.chat_messages[-20:]
-        )
-        self.worker.moveToThread(self.worker_thread)
-        self.worker_thread.started.connect(self.worker.run)
-        self.worker.finished.connect(self.chat_success)
-        self.worker.failed.connect(self.chat_error)
-        self.worker.finished.connect(self.worker_thread.quit)
-        self.worker.failed.connect(self.worker_thread.quit)
-        self.worker_thread.finished.connect(self.worker.deleteLater)
-        self.worker_thread.start()
-
-    def chat_success(self, answer):
-        self.chat_messages.append({"role": "assistant", "content": answer})
-        self.append_chat("321 CODE", answer)
-        self.finish_chat()
-
-    def chat_error(self, error):
-        self.append_chat("CONNECTION ERROR", error)
-        self.finish_chat()
-
-    def finish_chat(self):
-        self.send_button.setEnabled(True)
-        self.send_button.setText("Send  ↗")
-        self.worker = None
-
-    def refresh_models(self):
-        self.model_list.clear()
-        for model in self.models:
-            self.model_list.addItem(f"◈  {model.get('name', 'GGUF model')}   ·   {model.get('path', '')}")
-        if hasattr(self, "chat_model_label"):
-            self.chat_model_label.setText(f"MODEL  •  {self.config['model']}")
-
-    def import_gguf(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Import GGUF model", "", "GGUF models (*.gguf)")
-        if not path:
-            return
-        name = Path(path).stem
-        if any(m.get("path") == path for m in self.models):
-            QMessageBox.information(self, "321 Code", "This model is already in your library.")
-            return
-        self.models.append({"name": name, "path": path})
-        write_json(MODELS_FILE, self.models)
-        self.refresh_models()
-        QMessageBox.information(self, "GGUF imported", "Model registered locally. It has not been started yet.")
-
-    def remove_model(self):
-        row = self.model_list.currentRow()
-        if row < 0:
-            return
-        model = self.models.pop(row)
-        write_json(MODELS_FILE, self.models)
-        self.refresh_models()
-        QMessageBox.information(self, "Model removed", f"Removed from the library. The file was not deleted:\n{model.get('path','')}")
-
-    def browse_server(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Select llama-server.exe", "", "Programs (*.exe);;All files (*)")
-        if path:
-            self.server_path.setText(path)
-
-    def start_local_model(self):
-        row = self.model_list.currentRow()
-        if row < 0 and self.models:
-            row = 0
-        if row < 0:
-            QMessageBox.warning(self, "No model", "Import a GGUF model first.")
-            return
-        server_exe = self.server_path.text().strip()
-        if not server_exe or not Path(server_exe).is_file():
-            QMessageBox.warning(self, "Server not selected", "Select a valid llama-server.exe first.")
-            return
-        model_path = self.models[row]["path"]
-        if not Path(model_path).is_file():
-            QMessageBox.warning(self, "Model missing", "The selected GGUF file could not be found.")
-            return
-        if self.server.state() != QProcess.NotRunning:
-            QMessageBox.information(self, "Server running", "Stop the current local server before starting another one.")
-            return
-        self.server.setProgram(server_exe)
-        self.server.setArguments(["--model", model_path, "--host", "127.0.0.1", "--port", "8080", "--ctx-size", "4096"])
-        self.server.start()
-        self.server_log.appendPlainText("Starting local llama.cpp server on http://127.0.0.1:8080/v1 …")
-        self.config["base_url"] = "http://127.0.0.1:8080/v1"
-        self.config["model"] = "local-model"
-        write_json(CONFIG_FILE, self.config)
-        self.refresh_models()
-
-    def read_server_output(self):
-        data = bytes(self.server.readAllStandardOutput()).decode("utf-8", errors="replace")
-        if data:
-            self.server_log.appendPlainText(data.rstrip())
-
-    def server_finished(self, code, status):
-        self.server_log.appendPlainText(f"Local server stopped (exit code {code}).")
-
-    def choose_project(self):
-        folder = QFileDialog.getExistingDirectory(self, "Choose project folder", self.config.get("project_dir", ""))
-        if folder:
-            self.config["project_dir"] = folder
-            self.project_path.setText(folder)
-            write_json(CONFIG_FILE, self.config)
-            self.update_project_info()
-
-    def update_project_info(self):
-        folder = self.config.get("project_dir", "")
-        if hasattr(self, "project_info"):
-            if folder and Path(folder).is_dir():
-                count = sum(1 for p in Path(folder).iterdir())
-                self.project_info.setText(f"Folder ready • {count} items in the project root")
-            else:
-                self.project_info.setText("No valid project folder selected.")
-
-    def run_safe_command(self):
-        command = self.terminal_command.currentText().strip()
-        allowed = {"git status", "git log -5 --oneline", "python --version", "dir"}
-        if command not in allowed:
-            QMessageBox.warning(self, "Command blocked", "This initial version only allows the listed inspection commands.")
-            return
-        folder = self.config.get("project_dir") or str(Path.home())
-        if not QMessageBox.question(self, "Confirm command", f"Run this command in the selected folder?\n\n{command}") == QMessageBox.Yes:
-            return
+    async def verify_saved_connection(self):
         try:
-            result = subprocess.run(command, cwd=folder, shell=True, capture_output=True,
-                                    text=True, timeout=20)
-            output = result.stdout + result.stderr
-            self.terminal_output.appendPlainText(f"> {command}\n{output or '(no output)'}")
+            if self.config.get("source") in ("local", "huggingface"):
+                process, _ = await asyncio.to_thread(
+                    start_and_check_local, self.config["model_path"], self.config["llama_server"]
+                )
+                self.local_process = process
+            else:
+                await asyncio.to_thread(
+                    check_api, self.config["base_url"], self.config["model"], self.config.get("api_key", "")
+                )
         except Exception as exc:
-            self.terminal_output.appendPlainText(f"Command error: {exc}")
+            self.notify("Saved AI connection failed: " + str(exc), severity="warning")
+            self.push_screen(SetupScreen(self.config), self.setup_finished)
 
-    def save_settings(self):
-        self.config.update({
-            "base_url": self.api_url.text().strip(),
-            "model": self.api_model.text().strip(),
-            "api_key": self.api_key.text(),
-            "max_files": self.max_files.value(),
-            "max_actions": self.max_actions.value(),
-            "require_approval": self.approval.isChecked()
-        })
-        write_json(CONFIG_FILE, self.config)
-        self.refresh_models()
-        QMessageBox.information(self, "321 Code", "Settings saved locally.")
+    def setup_finished(self, success: bool | None):
+        if not success:
+            self.exit()
 
-    def closeEvent(self, event):
-        if self.server.state() != QProcess.NotRunning:
-            self.server.terminate()
-            if not self.server.waitForFinished(2500):
-                self.server.kill()
-        event.accept()
+    def on_screen_resume(self):
+        pass
 
 
 def main():
-    app = QApplication(sys.argv)
-    app.setApplicationName(APP_NAME)
-    app.setFont(QFont("Segoe UI", 10))
-    window = MainWindow()
-    window.show()
-    sys.exit(app.exec())
+    APP_DIR.mkdir(parents=True, exist_ok=True)
+    app = MainApp()
+    app.run()
 
 
 if __name__ == "__main__":
