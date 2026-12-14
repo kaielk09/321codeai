@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import os
@@ -78,45 +79,49 @@ def start_and_check_local(model_path: str, server_path: str) -> tuple[subprocess
     if not server.is_file():
         raise RuntimeError("Nie znaleziono llama-server.exe. Wskaż plik wykonywalny llama.cpp.")
 
-    # Check/startup preflight is capped at two seconds. Large GGUF files may
-    # continue loading after the main workspace opens.
     import time
-    import urllib.error
-    import urllib.request
-
     base_url = "http://127.0.0.1:8080/v1"
     health_url = "http://127.0.0.1:8080/health"
 
-    def server_ready() -> bool:
+    def health_check(timeout: float = 0.25) -> bool:
         try:
             request = urllib.request.Request(health_url, method="GET")
-            with urllib.request.urlopen(request, timeout=0.25) as response:
-                return 200 <= response.status < 500
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return response.status == 200
         except Exception:
             return False
 
-    if server_ready():
-        return None, "Local model server is responding."
+    process = None
+    if not health_check():
+        APP_DIR.mkdir(parents=True, exist_ok=True)
+        log_path = APP_DIR / "llama-server.log"
+        log_handle = open(log_path, "ab")
+        process = subprocess.Popen(
+            [str(server), "--model", str(model), "--host", "127.0.0.1", "--port", "8080", "--ctx-size", "4096"],
+            stdout=log_handle, stderr=subprocess.STDOUT, cwd=str(server.parent)
+        )
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                raise RuntimeError(f"llama-server zakończył działanie. Sprawdź log: {log_path}")
+            if health_check(timeout=min(0.25, max(0.05, deadline - time.monotonic()))):
+                break
+            time.sleep(0.05)
+        else:
+            if process.poll() is None:
+                process.terminate()
+            raise RuntimeError("Model nie uruchomił się w limicie 2 sekund. Duże GGUF mogą wymagać dłuższego startu.")
 
-    APP_DIR.mkdir(parents=True, exist_ok=True)
-    log_path = APP_DIR / "llama-server.log"
-    log_handle = open(log_path, "ab")
-    process = subprocess.Popen(
-        [str(server), "--model", str(model), "--host", "127.0.0.1", "--port", "8080", "--ctx-size", "4096"],
-        stdout=log_handle, stderr=subprocess.STDOUT,
-        cwd=str(server.parent)
-    )
-    deadline = time.monotonic() + 2.0
-    while time.monotonic() < deadline:
-        if process.poll() is not None:
-            raise RuntimeError(f"llama-server zakończył działanie. Sprawdź log: {log_path}")
-        if server_ready():
-            return process, "Local model server is ready."
-        time.sleep(0.1)
-
-    if process.poll() is not None:
-        raise RuntimeError(f"llama-server zakończył działanie. Sprawdź log: {log_path}")
-    return process, "Model został uruchomiony; duży plik może jeszcze ładować się w tle."
+    try:
+        # A health endpoint alone is not enough: request an actual short completion.
+        answer = api_chat(base_url, "local-model", "", [
+            {"role": "user", "content": "Reply only with OK."}
+        ], timeout=2)
+        return process, "Model wygenerował odpowiedź testową: " + answer[:60].replace("\n", " ")
+    except Exception as exc:
+        if process and process.poll() is None:
+            process.terminate()
+        raise RuntimeError("Serwer działa, ale model nie przeszedł testu generowania w 2 sekundy: " + str(exc))
 
 
 def parse_hf_link(value: str) -> tuple[str, str | None]:
@@ -397,6 +402,21 @@ class MainScreen(Screen):
                     with Horizontal():
                         yield Button("Import GGUF", id="import-gguf", variant="primary")
                         yield Button("Check active model", id="check-active")
+                with TabPane("⇄ API", id="api-manage-tab"):
+                    yield Static("API CONNECTION", classes="hero")
+                    yield Static("Ustaw aktywne połączenie OpenAI-compatible. Klucz jest przechowywany lokalnie.", classes="hint")
+                    yield Label("Nazwa połączenia")
+                    yield Input(value=self.config.get("connection_name", "Custom API"), id="manage-api-name")
+                    yield Label("Base URL")
+                    yield Input(value=self.config.get("base_url", ""), id="manage-api-url")
+                    yield Label("Model")
+                    yield Input(value=self.config.get("model", ""), id="manage-api-model")
+                    yield Label("API Key")
+                    yield Input(value=self.config.get("api_key", ""), password=True, id="manage-api-key")
+                    with Horizontal():
+                        yield Button("Test connection (2 s)", id="manage-api-test", variant="primary")
+                        yield Button("Save API", id="manage-api-save")
+                    yield Static("Test sends a short generation request. If it times out, check the URL, model name and provider status.", classes="hint")
                 with TabPane("⌘ Terminal", id="terminal-tab"):
                     yield Static("CONTROLLED TERMINAL", classes="hero")
                     yield Static("Only a small allowlist of inspection commands is enabled in this first TUI build.")
@@ -470,6 +490,10 @@ class MainScreen(Screen):
             await self.check_active()
         elif action == "run-command":
             await self.run_command()
+        elif action == "manage-api-test":
+            await self.test_managed_api()
+        elif action == "manage-api-save":
+            self.save_managed_api()
         elif action == "save-code":
             self.save_code()
         elif action == "toggle-approval":
@@ -581,6 +605,38 @@ class MainScreen(Screen):
             write_json(MODELS_FILE, models)
         self.refresh_models()
         self.notify("GGUF added to the library. To activate it, configure its llama.cpp server in setup.")
+
+    def save_managed_api(self):
+        self.config["connection_name"] = self.query_one("#manage-api-name", Input).value.strip() or "Custom API"
+        self.config["base_url"] = self.query_one("#manage-api-url", Input).value.strip().rstrip("/")
+        self.config["model"] = self.query_one("#manage-api-model", Input).value.strip()
+        self.config["api_key"] = self.query_one("#manage-api-key", Input).value.strip()
+        self.config["source"] = "api"
+        self.config["connection_ok"] = False
+        write_json(CONFIG_FILE, self.config)
+        self.notify("API settings saved. Run the two-second test before using this connection.")
+
+    async def test_managed_api(self):
+        url = self.query_one("#manage-api-url", Input).value.strip()
+        model = self.query_one("#manage-api-model", Input).value.strip()
+        key = self.query_one("#manage-api-key", Input).value.strip()
+        if not url or not model:
+            self.notify("Enter Base URL and model name.", severity="warning")
+            return
+        try:
+            await asyncio.to_thread(check_api, url, model, key)
+            self.config.update({
+                "source": "api",
+                "connection_name": self.query_one("#manage-api-name", Input).value.strip() or "Custom API",
+                "base_url": url.rstrip("/"), "model": model, "api_key": key,
+                "connection_ok": True, "model_path": ""
+            })
+            write_json(CONFIG_FILE, self.config)
+            self.notify("API passed the two-second generation test.", severity="information")
+        except Exception as exc:
+            self.config["connection_ok"] = False
+            write_json(CONFIG_FILE, self.config)
+            self.notify("API test failed: " + str(exc), severity="error")
 
     async def check_active(self):
         try:
@@ -719,9 +775,24 @@ class MainApp(App):
 
 
 def main():
+    parser = argparse.ArgumentParser(prog="321", description="321 Code terminal AI workspace")
+    parser.add_argument("--version", action="version", version="321 Code 1.0.0")
+    parser.add_argument("--reset-setup", action="store_true", help="show the first-run AI setup again")
+    parser.add_argument("--doctor", action="store_true", help="check the local installation")
+    args = parser.parse_args()
     APP_DIR.mkdir(parents=True, exist_ok=True)
-    app = MainApp()
-    app.run()
+    if args.reset_setup:
+        config = read_json(CONFIG_FILE, DEFAULT_CONFIG.copy())
+        config["connection_ok"] = False
+        write_json(CONFIG_FILE, config)
+    if args.doctor:
+        print("321 Code installation")
+        print(f"Python: {sys.version.split()[0]}")
+        print(f"Config: {CONFIG_FILE}")
+        print(f"Config exists: {CONFIG_FILE.exists()}")
+        print(f"Textual: available")
+        return
+    MainApp().run()
 
 
 if __name__ == "__main__":
