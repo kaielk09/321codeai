@@ -30,13 +30,13 @@ Useful commands:
 
 ## First launch: choose an AI source
 
-1. **Local GGUF** — select a local `.gguf` file and a compatible `llama-server.exe`.
-2. **API** — enter a connection name, OpenAI-compatible Base URL, model name and API key.
-3. **Hugging Face** — paste a model repository or file link. If the repository contains multiple GGUF files, enter the exact filename.
+1. **Local GGUF** — select a `.gguf` file already on your computer. 321 Code downloads and prepares its local inference runtime automatically.
+2. **Hugging Face** — paste a model repository or file link. If the repository contains multiple GGUF files, enter the exact filename. The selected GGUF is downloaded to your computer.
+3. **Optional API** — an advanced, optional connection to an OpenAI-compatible endpoint. It is not needed for local use.
 
-Local GGUF inference runs directly through the selected `llama-server` executable from llama.cpp. The API option connects only to the compatible endpoint you configure. A separate hosted 321 Code AI service/backend is not bundled in this terminal client yet.
+Local GGUF inference runs on your computer through the llama.cpp runtime that 321 Code manages for you. On first local setup, it downloads the Windows x64 CPU runtime from the official llama.cpp GitHub releases and stores it under `%LOCALAPPDATA%\\321Code\\runtime`. You do not need to install, configure, or open a separate model-hosting app. The model itself also runs locally; inference does not send prompts to a cloud AI service. Internet is needed only to download the runtime or a model from Hugging Face. The optional API connection is separate and is used only if you deliberately configure it.
 
-The API test sends a short generation request with a two-second network timeout. Local models are checked through the local server and a short generation request; a large model that cannot start or answer within the short test window will show an error instead of being marked as connected. Hugging Face metadata checks are quick, but downloading a model can take much longer and depends on its size and your connection.
+The local server receives up to 180 seconds to start and the first generation test receives up to 30 seconds. Large GGUF files can still require more time or more memory than the computer has available. Hugging Face metadata checks and downloads can take longer depending on network speed and model size.
 
 ## Workspace
 
@@ -70,4 +70,4 @@ Run `powershell -NoProfile -ExecutionPolicy Bypass -File uninstall.ps1` from the
 
 ## Current MVP limitations
 
-The Agent tab is currently a workspace placeholder; autonomous multi-file editing, advanced diff review, full archive inspection, and provider-specific API adapters still need implementation. The API chat currently supports OpenAI-compatible chat-completions endpoints.
+The Agent tab is currently a workspace placeholder; autonomous multi-file editing, advanced diff review, full archive inspection, and provider-specific API adapters still need implementation. The built-in llama.cpp runtime currently uses the Windows x64 CPU package; GPU-specific runtime selection is a future improvement. The API chat currently supports OpenAI-compatible chat-completions endpoints.
