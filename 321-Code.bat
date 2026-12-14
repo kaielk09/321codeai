@@ -7,9 +7,9 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-python -m pip show PySide6 >nul 2>nul
+python -m pip show textual >nul 2>nul
 if errorlevel 1 (
-  echo Installing 321 Code requirements...
+  echo Installing 321 Code terminal UI requirements...
   python -m pip install -r requirements.txt
 )
 python main.py
