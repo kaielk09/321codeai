@@ -5,8 +5,10 @@ import asyncio
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -241,6 +243,79 @@ def start_and_check_local(model_path: str, server_path: str = "") -> tuple[subpr
             process.terminate()
         raise RuntimeError("Silnik wystartował, ale test odpowiedzi się nie powiódł: " + str(exc))
 
+def parse_agent_proposal(raw: str, project_root: Path, max_files: int = 20) -> list[dict]:
+    """Parse a model proposal and reject paths escaping the selected project."""
+    decoder = json.JSONDecoder()
+    start = raw.find("{")
+    if start < 0:
+        raise ValueError("Model nie zwrócił obiektu JSON z listą zmian.")
+    try:
+        payload, _ = decoder.raw_decode(raw[start:])
+    except json.JSONDecodeError as exc:
+        raise ValueError("Nie można odczytać JSON z propozycji agenta: " + str(exc))
+    files = payload.get("files") if isinstance(payload, dict) else None
+    if not isinstance(files, list) or not files:
+        raise ValueError("Propozycja nie zawiera tablicy files.")
+    if len(files) > max(1, max_files):
+        raise ValueError(f"Agent zaproponował {len(files)} plików; limit to {max_files}.")
+    root = project_root.resolve()
+    blocked = {".git", ".venv", "venv", "node_modules", "__pycache__", ".321code-backups"}
+    result = []
+    total_bytes = 0
+    seen = set()
+    for item in files:
+        if not isinstance(item, dict) or not isinstance(item.get("path"), str) or not isinstance(item.get("content"), str):
+            raise ValueError("Każdy wpis files musi mieć tekstowe pola path i content.")
+        relative = Path(item["path"])
+        if relative.is_absolute() or not relative.parts or any(part in ("..", "") for part in relative.parts):
+            raise ValueError("Agent zaproponował ścieżkę poza folderem projektu.")
+        if any(part.lower() in blocked or part.lower() == ".env" for part in relative.parts):
+            raise ValueError("Agent próbował zmienić chroniony plik lub folder: " + str(relative))
+        target = (root / relative).resolve()
+        if not target.is_relative_to(root):
+            raise ValueError("Ścieżka zmiany wychodzi poza folder projektu: " + str(relative))
+        if target in seen:
+            raise ValueError("Propozycja zawiera powtórzony plik: " + str(relative))
+        seen.add(target)
+        content = item["content"]
+        encoded_size = len(content.encode("utf-8"))
+        total_bytes += encoded_size
+        if encoded_size > 256_000 or total_bytes > 1_000_000:
+            raise ValueError("Propozycja przekracza limit rozmiaru 1 MB.")
+        if target.exists() and not target.is_file():
+            raise ValueError("Cel nie jest zwykłym plikiem: " + str(relative))
+        if target.is_symlink():
+            raise ValueError("Zmiany w dowiązaniach symbolicznych są zablokowane.")
+        result.append({"path": str(relative), "target": target, "content": content, "exists": target.exists()})
+    return result
+
+
+def apply_agent_proposal(project_root: Path, changes: list[dict]) -> tuple[int, Path | None]:
+    """Apply approved text changes, keeping timestamped backups of overwritten files."""
+    backup_root = project_root / ".321code-backups" / time.strftime("%Y%m%d-%H%M%S")
+    backups = []
+    try:
+        for change in changes:
+            target = Path(change["target"])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if target.exists():
+                backup = backup_root / change["path"]
+                backup.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(target, backup)
+                backups.append((target, backup))
+            temporary = target.with_name(target.name + ".321code-tmp")
+            temporary.write_text(change["content"], encoding="utf-8")
+            temporary.replace(target)
+        return len(changes), backup_root if backups else None
+    except Exception:
+        for target, backup in reversed(backups):
+            try:
+                shutil.copy2(backup, target)
+            except OSError:
+                pass
+        raise
+
+
 def parse_hf_link(value: str) -> tuple[str, str | None]:
     parsed = urllib.parse.urlparse(value.strip())
     if parsed.netloc.lower() not in ("huggingface.co", "www.huggingface.co"):
@@ -463,6 +538,7 @@ class MainScreen(Screen):
         self.config = config
         self.messages: list[dict] = load_chat_history()
         self.attachments: list[str] = []
+        self.pending_agent_changes: list[dict] = []
 
     def compose(self) -> ComposeResult:
         with Vertical(id="shell"):
@@ -502,12 +578,15 @@ class MainScreen(Screen):
                                     yield Button("SEND ↗", id="send-chat", variant="primary")
                                 yield Static("Files are attached to the message for analysis. Generated code is never executed automatically.", classes="hint")
                         with Vertical(id="agent-view"):
-                            yield Static("AGENT WORKSPACE", classes="hero")
-                            yield Static("Agent permissions and task boundaries", classes="subhero")
-                            yield Static("Agent mode is being built. Changes will require review and approval before files are modified.")
-                            yield Static(f"Max files per task: {self.config.get('max_files', 20)}")
-                            yield Static(f"Max actions per task: {self.config.get('max_actions', 50)}")
-                            yield Static("Approval required: " + ("Yes" if self.config.get("require_approval", True) else "No"))
+                            yield Static("321 CODE AGENT", classes="hero")
+                            yield Static("Lokalny agent projektowy • analiza → propozycja → zatwierdzenie", classes="subhero")
+                            yield Static("Agent czyta pliki projektu i przygotowuje zmiany. Nic nie zapisze bez Twojego zatwierdzenia. Nie uruchamia wygenerowanego kodu.", classes="hint")
+                            yield Input(placeholder="Opisz zadanie, np. napraw błędy i dodaj obsługę konfiguracji", id="agent-task")
+                            with Horizontal():
+                                yield Button("ANALIZUJ I PRZYGOTUJ ZMIANY", id="run-agent", variant="primary")
+                                yield Button("ZASTOSUJ ZATWIERDZONE ZMIANY", id="apply-agent", disabled=True)
+                            yield RichLog(id="agent-log", wrap=True, markup=True, highlight=True)
+                            yield Static(f"Limit plików: {self.config.get('max_files', 20)} • Limit akcji: {self.config.get('max_actions', 50)} • Zatwierdzanie: wymagane", classes="hint")
                         with Vertical(id="code-view"):
                             yield Static("CODE EDITOR", classes="hero")
                             yield Input(placeholder="Ścieżka do istniejącego pliku (opcjonalnie)", id="code-open-path")
@@ -660,6 +739,10 @@ class MainScreen(Screen):
                 self.query_one("#history-log", RichLog).write("New conversation.")
         elif action == "send-chat":
             await self.send_chat()
+        elif action == "run-agent":
+            await self.run_agent()
+        elif action == "apply-agent":
+            await self.apply_agent()
         elif action == "choose-project":
             folder = self.tk_folder()
             if folder:
@@ -784,6 +867,94 @@ class MainScreen(Screen):
             log.write(f"[bold red]Connection error:[/] {exc}")
         finally:
             self.query_one("#send-chat", Button).disabled = False
+
+    async def run_agent(self):
+        task = self.query_one("#agent-task", Input).value.strip()
+        root_text = self.config.get("project_dir", "")
+        log = self.query_one("#agent-log", RichLog)
+        if not task:
+            self.notify("Opisz zadanie dla agenta.", severity="warning")
+            return
+        if not root_text or not Path(root_text).is_dir():
+            self.notify("Najpierw wybierz folder projektu w zakładce Projects.", severity="warning")
+            return
+        root = Path(root_text).resolve()
+        context = collect_folder_sources(
+            root,
+            max_files=int(self.config.get("max_files", 20)),
+            max_total_chars=100000
+        )
+        log.clear()
+        log.write("[bold #d8b8ff]321 AGENT[/] Analizuję projekt i przygotowuję propozycję…")
+        self.query_one("#run-agent", Button).disabled = True
+        self.query_one("#apply-agent", Button).disabled = True
+        self.pending_agent_changes = []
+        system_prompt = (
+            "You are 321 Code Agent, a careful software engineering assistant. "
+            "Return ONLY one valid JSON object, no markdown fences, with this schema: "
+            '{"summary":"short summary","files":[{"path":"relative/path","content":"complete new file content"}]}. '
+            "Include complete file contents for every changed file. Paths must be relative to the project root. "
+            "Never propose absolute paths, parent traversal, secrets, .env files, binaries, or generated executables. "
+            "Do not claim to have applied changes. Do not execute commands. Keep the change set minimal."
+        )
+        user_prompt = f"USER TASK:\n{task}\n\nPROJECT ROOT: {root}\nPROJECT SOURCE:{context}"
+        try:
+            raw = await asyncio.to_thread(
+                api_chat,
+                self.config["base_url"],
+                self.config["model"],
+                self.config.get("api_key", ""),
+                [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]
+            )
+            changes = parse_agent_proposal(raw, root, int(self.config.get("max_files", 20)))
+            self.pending_agent_changes = changes
+            summary = "Model przygotował propozycję."
+            try:
+                decoder = json.JSONDecoder()
+                payload, _ = decoder.raw_decode(raw[raw.find("{"):])
+                if isinstance(payload, dict) and isinstance(payload.get("summary"), str):
+                    summary = payload["summary"]
+            except Exception:
+                pass
+            log.write(f"[bold #c7a2f1]PROPOZYCJA[/] {summary}")
+            for item in changes:
+                status = "UPDATE" if item["exists"] else "CREATE"
+                log.write(f"[#d8b8ff]{status}[/] {item['path']}  •  {len(item['content'])} znaków")
+            log.write("[bold #a8f0c5]Gotowe do przeglądu.[/] Zmiany nie zostały jeszcze zapisane.")
+            self.query_one("#apply-agent", Button).disabled = False
+        except Exception as exc:
+            log.write(f"[bold red]Agent error:[/] {exc}")
+            self.notify("Agent nie przygotował poprawnej propozycji.", severity="error")
+        finally:
+            self.query_one("#run-agent", Button).disabled = False
+
+    async def apply_agent(self):
+        if not self.pending_agent_changes:
+            self.notify("Brak zmian do zastosowania.", severity="warning")
+            return
+        root_text = self.config.get("project_dir", "")
+        if not root_text or not Path(root_text).is_dir():
+            self.notify("Folder projektu nie jest już dostępny.", severity="error")
+            return
+        names = "\\n".join(item["path"] for item in self.pending_agent_changes)
+        if not await self.app.push_screen_wait(ConfirmScreen(
+            "Zastosować propozycję agenta?\\n\\n" + names +
+            "\\n\\nIstniejące pliki zostaną skopiowane do .321code-backups."
+        )):
+            return
+        try:
+            count, backup = apply_agent_proposal(Path(root_text).resolve(), self.pending_agent_changes)
+            self.pending_agent_changes = []
+            self.query_one("#apply-agent", Button).disabled = True
+            log = self.query_one("#agent-log", RichLog)
+            log.write(f"[bold #a8f0c5]Zapisano {count} plików.[/]")
+            if backup:
+                log.write("Kopie poprzednich plików: " + str(backup))
+            self.refresh_project()
+            self.notify(f"Zastosowano {count} zmian. Kod nie został uruchomiony.")
+        except Exception as exc:
+            self.query_one("#agent-log", RichLog).write(f"[bold red]Nie udało się zastosować zmian:[/] {exc}")
+            self.notify("Zapis zmian nie powiódł się.", severity="error")
 
     def import_gguf(self):
         path = self.query_one("#model-path", Input).value.strip()
