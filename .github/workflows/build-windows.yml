@@ -1,4 +1,4 @@
-name: Build 321 Code for Windows
+name: Validate 321 Code terminal app
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ on:
       - ".github/workflows/build-windows.yml"
 
 jobs:
-  build:
+  validate:
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -22,13 +22,6 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pyinstaller
-      - name: Build executable
-        run: pyinstaller --noconfirm --onefile --windowed --name "321 Code" main.py
-      - name: Upload executable
-        uses: actions/upload-artifact@v4
-        with:
-          name: 321-Code-Windows
-          path: dist/321 Code.exe
-          if-no-files-found: error
+          python -m pip install -r requirements.txt
+      - name: Check Python syntax
+        run: python -m py_compile main.py
