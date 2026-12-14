@@ -207,7 +207,7 @@ def download_hf_gguf(link: str, requested_file: str, token: str = "") -> Path:
         headers["Authorization"] = "Bearer " + token
     api_url = "https://huggingface.co/api/models/" + repo
     req = urllib.request.Request(api_url, headers=headers)
-    with urllib.request.urlopen(req, timeout=2) as response:
+    with urllib.request.urlopen(req, timeout=30) as response:
         info = json.loads(response.read().decode("utf-8"))
     siblings = [item.get("rfilename", "") for item in info.get("siblings", [])]
     ggufs = [name for name in siblings if name.lower().endswith(".gguf")]
@@ -352,7 +352,7 @@ class SetupScreen(ModalScreen[bool]):
         if not link:
             self.status("Podaj link do repozytorium Hugging Face.")
             return
-        self.status("Sprawdzam dostępność repozytorium Hugging Face (limit testu 2 s)…")
+        self.status("Sprawdzam repozytorium i pobieram model. To może potrwać…")
         try:
             model_path = await asyncio.to_thread(download_hf_gguf, link, filename, token)
             process, answer = await asyncio.to_thread(start_and_check_local, str(model_path), "")
