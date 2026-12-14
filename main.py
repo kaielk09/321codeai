@@ -66,7 +66,8 @@ def api_chat(base_url: str, model: str, api_key: str, messages: list[dict], time
 
 
 def check_api(base_url: str, model: str, api_key: str) -> str:
-    return api_chat(base_url, model, api_key, [{"role": "user", "content": "Reply with a short connection test confirmation."}], timeout=45)
+    # Setup preflight: never keep the user waiting more than two seconds.
+    return api_chat(base_url, model, api_key, [{"role": "user", "content": "Reply only: OK"}], timeout=2)
 
 
 def start_and_check_local(model_path: str, server_path: str) -> tuple[subprocess.Popen | None, str]:
@@ -134,7 +135,7 @@ def download_hf_gguf(link: str, requested_file: str, token: str = "") -> Path:
         headers["Authorization"] = "Bearer " + token
     api_url = "https://huggingface.co/api/models/" + repo
     req = urllib.request.Request(api_url, headers=headers)
-    with urllib.request.urlopen(req, timeout=30) as response:
+    with urllib.request.urlopen(req, timeout=2) as response:
         info = json.loads(response.read().decode("utf-8"))
     siblings = [item.get("rfilename", "") for item in info.get("siblings", [])]
     ggufs = [name for name in siblings if name.lower().endswith(".gguf")]
@@ -191,16 +192,16 @@ class SetupScreen(ModalScreen[bool]):
     def compose(self) -> ComposeResult:
         with Vertical(id="setup-card"):
             yield Static("321 CODE  /  FIRST-TIME SETUP", id="setup-title")
-            yield Static("Najpierw wybierz AI. 321 Code sprawdzi, czy model naprawdę odpowiada.", id="setup-subtitle")
+            yield Static("Wybierz jedno z trzech źródeł AI. Szybki test połączenia ma limit 2 sekund.", id="setup-subtitle")
             with TabbedContent(initial="local-tab"):
-                with TabPane("Local GGUF", id="local-tab"):
+                with TabPane("1 • Local file", id="local-tab"):
                     yield Label("Ścieżka do pliku modelu .gguf", classes="field-label")
                     yield Input(placeholder=r"C:\Models\model.gguf", id="local-model")
                     yield Label("Ścieżka do llama-server.exe", classes="field-label")
                     yield Input(placeholder=r"C:\llama.cpp\llama-server.exe", id="local-server")
                     yield Static("GGUF wymaga silnika uruchomieniowego llama.cpp. Sam plik nie uruchamia modelu.", classes="hint")
                     yield Button("TESTUJ MODEL I POŁĄCZ", id="test-local", variant="primary")
-                with TabPane("API", id="api-tab"):
+                with TabPane("2 • API", id="api-tab"):
                     yield Label("Nazwa połączenia", classes="field-label")
                     yield Input(placeholder="Moje API", id="api-name")
                     yield Label("API Base URL (np. https://.../v1)", classes="field-label")
@@ -210,7 +211,7 @@ class SetupScreen(ModalScreen[bool]):
                     yield Label("API Key (opcjonalnie)", classes="field-label")
                     yield Input(placeholder="Wklej klucz API", password=True, id="api-key")
                     yield Button("TESTUJ API I POŁĄCZ", id="test-api", variant="primary")
-                with TabPane("Hugging Face", id="hf-tab"):
+                with TabPane("3 • Hugging Face link", id="hf-tab"):
                     yield Label("Link do repozytorium lub pliku modelu", classes="field-label")
                     yield Input(placeholder="https://huggingface.co/owner/model", id="hf-link")
                     yield Label("Nazwa pliku GGUF (jeśli repo ma kilka)", classes="field-label")
@@ -219,7 +220,7 @@ class SetupScreen(ModalScreen[bool]):
                     yield Input(placeholder="HF token", password=True, id="hf-token")
                     yield Label("Ścieżka do llama-server.exe", classes="field-label")
                     yield Input(placeholder=r"C:\llama.cpp\llama-server.exe", id="hf-server")
-                    yield Static("Link HF służy do pobrania GGUF. Następnie 321 Code uruchomi go lokalnie i wykona test.", classes="hint")
+                    yield Static("Link Hugging Face jest osobną opcją. Test dostępności repo trwa do 2 sekund; pobranie dużego modelu może potrwać dłużej.", classes="hint")
                     yield Button("POBIERZ, TESTUJ I POŁĄCZ", id="test-hf", variant="primary")
             yield Static("Status: oczekiwanie na wybór źródła AI.", id="setup-status")
             yield Button("ANULUJ", id="cancel-setup", variant="default")
@@ -263,7 +264,7 @@ class SetupScreen(ModalScreen[bool]):
         if not url or not model:
             self.status("Podaj Base URL oraz nazwę modelu.")
             return
-        self.status("Wysyłam testowe zapytanie do API…")
+        self.status("Testuję API (limit 2 s)…")
         try:
             answer = await asyncio.to_thread(check_api, url, model, key)
             self.config.update({
@@ -285,7 +286,7 @@ class SetupScreen(ModalScreen[bool]):
         if not link or not server:
             self.status("Podaj link Hugging Face oraz ścieżkę do llama-server.exe.")
             return
-        self.status("Sprawdzam repozytorium i pobieram plik GGUF. Duże modele mogą pobierać się długo…")
+        self.status("Sprawdzam dostępność repozytorium Hugging Face (limit testu 2 s)…")
         try:
             model_path = await asyncio.to_thread(download_hf_gguf, link, filename, token)
             process, answer = await asyncio.to_thread(start_and_check_local, str(model_path), server)
