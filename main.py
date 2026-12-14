@@ -10,6 +10,8 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
+import shutil
 from pathlib import Path
 
 from textual import on
@@ -71,19 +73,73 @@ def check_api(base_url: str, model: str, api_key: str) -> str:
     return api_chat(base_url, model, api_key, [{"role": "user", "content": "Reply only: OK"}], timeout=2)
 
 
-def start_and_check_local(model_path: str, server_path: str) -> tuple[subprocess.Popen | None, str]:
-    model = Path(model_path)
-    server = Path(server_path)
+
+def ensure_llama_runtime() -> Path:
+    """Download and cache the official Windows x64 CPU runtime for local GGUF inference."""
+    if os.name != "nt":
+        raise RuntimeError("Automatyczna instalacja silnika jest obecnie przygotowana dla Windows x64.")
+    runtime_root = APP_DIR.parent / "runtime" / "llama.cpp"
+    cached = list(runtime_root.rglob("llama-server.exe")) if runtime_root.exists() else []
+    if cached:
+        return cached[0]
+    runtime_root.mkdir(parents=True, exist_ok=True)
+    request = urllib.request.Request(
+        "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest",
+        headers={"Accept": "application/vnd.github+json", "User-Agent": "321-Code-Local-Runtime"}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            release = json.loads(response.read().decode("utf-8"))
+    except Exception as exc:
+        raise RuntimeError("Nie można pobrać listy oficjalnych wydań llama.cpp: " + str(exc))
+    candidates = [
+        item for item in release.get("assets", [])
+        if "win" in item.get("name", "").lower()
+        and "cpu" in item.get("name", "").lower()
+        and "x64" in item.get("name", "").lower()
+        and item.get("name", "").lower().endswith(".zip")
+    ]
+    if not candidates:
+        raise RuntimeError("W najnowszym wydaniu nie znaleziono archiwum Windows x64 CPU.")
+    asset_url = candidates[0].get("browser_download_url", "")
+    if not asset_url.startswith("https://github.com/ggml-org/llama.cpp/releases/download/"):
+        raise RuntimeError("Adres pobierania silnika nie przeszedł kontroli źródła.")
+    archive = runtime_root / "llama-runtime-download.zip"
+    extract_root = runtime_root / "runtime-files"
+    try:
+        request = urllib.request.Request(asset_url, headers={"User-Agent": "321-Code-Local-Runtime"})
+        with urllib.request.urlopen(request, timeout=120) as response, open(archive, "wb") as output:
+            shutil.copyfileobj(response, output, length=1024 * 1024)
+        extract_root.mkdir(parents=True, exist_ok=True)
+        root_resolved = extract_root.resolve()
+        with zipfile.ZipFile(archive) as bundle:
+            for member in bundle.infolist():
+                destination = (extract_root / member.filename).resolve()
+                if not destination.is_relative_to(root_resolved):
+                    raise RuntimeError("Archiwum silnika zawiera nieprawidłową ścieżkę.")
+            bundle.extractall(extract_root)
+        servers = list(extract_root.rglob("llama-server.exe"))
+        if not servers:
+            raise RuntimeError("W archiwum nie znaleziono llama-server.exe.")
+        return servers[0]
+    except Exception as exc:
+        shutil.rmtree(extract_root, ignore_errors=True)
+        raise RuntimeError("Nie udało się przygotować lokalnego silnika llama.cpp: " + str(exc))
+    finally:
+        archive.unlink(missing_ok=True)
+
+def start_and_check_local(model_path: str, server_path: str = "") -> tuple[subprocess.Popen | None, str]:
+    model = Path(model_path).expanduser()
     if not model.is_file() or model.suffix.lower() != ".gguf":
         raise RuntimeError("Nie znaleziono prawidłowego pliku GGUF.")
+    server = Path(server_path).expanduser() if server_path else ensure_llama_runtime()
     if not server.is_file():
-        raise RuntimeError("Nie znaleziono llama-server.exe. Wskaż plik wykonywalny llama.cpp.")
-
+        raise RuntimeError("Nie znaleziono lokalnego silnika llama-server.exe.")
     import time
     base_url = "http://127.0.0.1:8080/v1"
     health_url = "http://127.0.0.1:8080/health"
 
-    def health_check(timeout: float = 0.25) -> bool:
+    def health_check(timeout: float = 0.5) -> bool:
         try:
             request = urllib.request.Request(health_url, method="GET")
             with urllib.request.urlopen(request, timeout=timeout) as response:
@@ -100,29 +156,28 @@ def start_and_check_local(model_path: str, server_path: str) -> tuple[subprocess
             [str(server), "--model", str(model), "--host", "127.0.0.1", "--port", "8080", "--ctx-size", "4096"],
             stdout=log_handle, stderr=subprocess.STDOUT, cwd=str(server.parent)
         )
-        deadline = time.monotonic() + 2.0
+        deadline = time.monotonic() + 180.0
         while time.monotonic() < deadline:
             if process.poll() is not None:
-                raise RuntimeError(f"llama-server zakończył działanie. Sprawdź log: {log_path}")
-            if health_check(timeout=min(0.25, max(0.05, deadline - time.monotonic()))):
+                log_handle.close()
+                raise RuntimeError(f"Lokalny silnik zakończył działanie. Sprawdź log: {log_path}")
+            if health_check(timeout=min(1.0, max(0.1, deadline - time.monotonic()))):
                 break
-            time.sleep(0.05)
+            time.sleep(0.25)
         else:
             if process.poll() is None:
                 process.terminate()
-            raise RuntimeError("Model nie uruchomił się w limicie 2 sekund. Duże GGUF mogą wymagać dłuższego startu.")
-
+            log_handle.close()
+            raise RuntimeError("Model nie uruchomił się w ciągu 180 sekund. Sprawdź ilość pamięci i log silnika.")
     try:
-        # A health endpoint alone is not enough: request an actual short completion.
         answer = api_chat(base_url, "local-model", "", [
             {"role": "user", "content": "Reply only with OK."}
-        ], timeout=2)
-        return process, "Model wygenerował odpowiedź testową: " + answer[:60].replace("\n", " ")
+        ], timeout=30)
+        return process, "Model działa lokalnie. " + answer[:60].replace("\n", " ")
     except Exception as exc:
         if process and process.poll() is None:
             process.terminate()
-        raise RuntimeError("Serwer działa, ale model nie przeszedł testu generowania w 2 sekundy: " + str(exc))
-
+        raise RuntimeError("Silnik wystartował, ale test odpowiedzi się nie powiódł: " + str(exc))
 
 def parse_hf_link(value: str) -> tuple[str, str | None]:
     parsed = urllib.parse.urlparse(value.strip())
@@ -209,14 +264,12 @@ class SetupScreen(ModalScreen[bool]):
     def compose(self) -> ComposeResult:
         with Vertical(id="setup-card"):
             yield Static("321 CODE  /  FIRST-TIME SETUP", id="setup-title")
-            yield Static("Wybierz jedno z trzech źródeł AI. Szybki test połączenia ma limit 2 sekund.", id="setup-subtitle")
+            yield Static("Wybierz lokalny plik GGUF albo pobierz go z Hugging Face. Silnik lokalny skonfiguruje się automatycznie.", id="setup-subtitle")
             with TabbedContent(initial="local-tab"):
                 with TabPane("1 • Local file", id="local-tab"):
                     yield Label("Ścieżka do pliku modelu .gguf", classes="field-label")
                     yield Input(placeholder=r"C:\Models\model.gguf", id="local-model")
-                    yield Label("Ścieżka do llama-server.exe", classes="field-label")
-                    yield Input(placeholder=r"C:\llama.cpp\llama-server.exe", id="local-server")
-                    yield Static("GGUF wymaga silnika uruchomieniowego llama.cpp. Sam plik nie uruchamia modelu.", classes="hint")
+                    yield Static("321 Code sam pobierze i skonfiguruje lokalny silnik llama.cpp. Nie musisz instalować ani uruchamiać osobnego programu.", classes="hint")
                     yield Button("TESTUJ MODEL I POŁĄCZ", id="test-local", variant="primary")
                 with TabPane("2 • API", id="api-tab"):
                     yield Label("Nazwa połączenia", classes="field-label")
@@ -235,9 +288,7 @@ class SetupScreen(ModalScreen[bool]):
                     yield Input(placeholder="model-Q4_K_M.gguf", id="hf-file")
                     yield Label("Token HF (tylko jeśli model jest gated)", classes="field-label")
                     yield Input(placeholder="HF token", password=True, id="hf-token")
-                    yield Label("Ścieżka do llama-server.exe", classes="field-label")
-                    yield Input(placeholder=r"C:\llama.cpp\llama-server.exe", id="hf-server")
-                    yield Static("Link Hugging Face jest osobną opcją. Test dostępności repo trwa do 2 sekund; pobranie dużego modelu może potrwać dłużej.", classes="hint")
+                    yield Static("Po pobraniu GGUF 321 Code sam przygotuje lokalny silnik. Pobranie modelu może potrwać zależnie od jego rozmiaru.", classes="hint")
                     yield Button("POBIERZ, TESTUJ I POŁĄCZ", id="test-hf", variant="primary")
             yield Static("Status: oczekiwanie na wybór źródła AI.", id="setup-status")
             yield Button("ANULUJ", id="cancel-setup", variant="default")
@@ -258,14 +309,13 @@ class SetupScreen(ModalScreen[bool]):
 
     async def run_local_test(self):
         model = self.query_one("#local-model", Input).value.strip()
-        server = self.query_one("#local-server", Input).value.strip()
-        self.status("Sprawdzam pliki i uruchamiam model…")
+        self.status("Sprawdzam GGUF i przygotowuję lokalny silnik…")
         try:
-            process, answer = await asyncio.to_thread(start_and_check_local, model, server)
+            process, answer = await asyncio.to_thread(start_and_check_local, model, "")
             self.pending_process = process
             self.config.update({
                 "source": "local", "model": "local-model", "base_url": "http://127.0.0.1:8080/v1",
-                "api_key": "", "model_path": model, "llama_server": server, "connection_ok": True
+                "api_key": "", "model_path": model, "llama_server": str(ensure_llama_runtime()), "connection_ok": True
             })
             write_json(CONFIG_FILE, self.config)
             self.status("Model działa i wygenerował odpowiedź testową. " + answer[:100].replace("\n", " "), True)
@@ -299,20 +349,19 @@ class SetupScreen(ModalScreen[bool]):
         link = self.query_one("#hf-link", Input).value.strip()
         filename = self.query_one("#hf-file", Input).value.strip()
         token = self.query_one("#hf-token", Input).value.strip()
-        server = self.query_one("#hf-server", Input).value.strip()
-        if not link or not server:
-            self.status("Podaj link Hugging Face oraz ścieżkę do llama-server.exe.")
+        if not link:
+            self.status("Podaj link do repozytorium Hugging Face.")
             return
         self.status("Sprawdzam dostępność repozytorium Hugging Face (limit testu 2 s)…")
         try:
             model_path = await asyncio.to_thread(download_hf_gguf, link, filename, token)
-            process, answer = await asyncio.to_thread(start_and_check_local, str(model_path), server)
+            process, answer = await asyncio.to_thread(start_and_check_local, str(model_path), "")
             self.pending_process = process
             repo, _ = parse_hf_link(link)
             self.config.update({
                 "source": "huggingface", "hf_repo": repo, "model": "local-model",
                 "base_url": "http://127.0.0.1:8080/v1", "api_key": "",
-                "model_path": str(model_path), "llama_server": server, "connection_ok": True
+                "model_path": str(model_path), "llama_server": str(ensure_llama_runtime()), "connection_ok": True
             })
             models = read_json(MODELS_FILE, [])
             if not any(item.get("path") == str(model_path) for item in models):
@@ -851,7 +900,7 @@ class MainApp(App):
         try:
             if self.config.get("source") in ("local", "huggingface"):
                 process, _ = await asyncio.to_thread(
-                    start_and_check_local, self.config["model_path"], self.config["llama_server"]
+                    start_and_check_local, self.config["model_path"], self.config.get("llama_server", "")
                 )
                 self.local_process = process
             else:
