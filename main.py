@@ -296,25 +296,44 @@ def parse_agent_proposal(raw: str, project_root: Path, max_files: int = 20) -> l
 
 
 def apply_agent_proposal(project_root: Path, changes: list[dict]) -> tuple[int, Path | None]:
-    """Apply approved text changes, keeping timestamped backups of overwritten files."""
-    backup_root = project_root / ".321code-backups" / time.strftime("%Y%m%d-%H%M%S")
+    """Apply approved changes inside the selected project, with rollback and backups."""
+    root = project_root.resolve()
+    backup_root = root / ".321code-backups" / (time.strftime("%Y%m%d-%H%M%S") + f"-{time.time_ns()}")
     backups = []
+    created = []
     try:
         for change in changes:
-            target = Path(change["target"])
+            relative = Path(change["path"])
+            if relative.is_absolute() or any(part in ("..", "") for part in relative.parts):
+                raise ValueError("Nieprawidłowa ścieżka w oczekującej propozycji.")
+            candidate = root / relative
+            if candidate.is_symlink() or any(part.lower().startswith(".env") for part in relative.parts):
+                raise ValueError("Zmiana dotyczy chronionej ścieżki.")
+            target = candidate.resolve()
+            if not target.is_relative_to(root):
+                raise ValueError("Zmiana wychodzi poza aktualny folder projektu.")
             target.parent.mkdir(parents=True, exist_ok=True)
-            if target.exists():
-                backup = backup_root / change["path"]
+            existed = target.exists()
+            if existed:
+                backup = backup_root / relative
                 backup.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(target, backup)
                 backups.append((target, backup))
             temporary = target.with_name(target.name + ".321code-tmp")
-            temporary.write_text(change["content"], encoding="utf-8")
-            temporary.replace(target)
+            try:
+                temporary.write_text(change["content"], encoding="utf-8")
+                temporary.replace(target)
+            finally:
+                temporary.unlink(missing_ok=True)
+            if not existed:
+                created.append(target)
         return len(changes), backup_root if backups else None
     except Exception:
+        for target in created:
+            target.unlink(missing_ok=True)
         for target, backup in reversed(backups):
             try:
+                target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(backup, target)
             except OSError:
                 pass
