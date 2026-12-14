@@ -185,7 +185,7 @@ class SetupScreen(ModalScreen[bool]):
 
     def __init__(self, config: dict):
         super().__init__()
-        self.config = config.copy()
+        self.config = config
         self.pending_process = None
 
     def compose(self) -> ComposeResult:
@@ -224,15 +224,15 @@ class SetupScreen(ModalScreen[bool]):
             yield Static("Status: oczekiwanie na wybór źródła AI.", id="setup-status")
             yield Button("ANULUJ", id="cancel-setup", variant="default")
 
-    def on_button_pressed(self, event: Button.Pressed) -> None:
+    async def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "cancel-setup":
             self.dismiss(False)
         elif event.button.id == "test-local":
-            self.run_local_test()
+            await self.run_local_test()
         elif event.button.id == "test-api":
-            self.run_api_test()
+            await self.run_api_test()
         elif event.button.id == "test-hf":
-            self.run_hf_test()
+            await self.run_hf_test()
 
     def status(self, message: str, good: bool = False):
         label = self.query_one("#setup-status", Static)
@@ -431,7 +431,7 @@ class MainScreen(Screen):
         for item in sorted(path.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))[:250]:
             log.write(("📁 " if item.is_dir() else "📄 ") + item.name)
 
-    def on_button_pressed(self, event: Button.Pressed):
+    async def on_button_pressed(self, event: Button.Pressed):
         action = event.button.id
         if action == "attach-files":
             self.pick_files()
@@ -441,7 +441,7 @@ class MainScreen(Screen):
             self.attachments.clear()
             self.update_attachments()
         elif action == "send-chat":
-            self.send_chat()
+            await self.send_chat()
         elif action == "choose-project":
             folder = self.tk_folder()
             if folder:
@@ -454,9 +454,9 @@ class MainScreen(Screen):
         elif action == "import-gguf":
             self.import_gguf()
         elif action == "check-active":
-            self.check_active()
+            await self.check_active()
         elif action == "run-command":
-            self.run_command()
+            await self.run_command()
         elif action == "save-code":
             self.save_code()
         elif action == "toggle-approval":
@@ -670,11 +670,13 @@ class MainApp(App):
             self.config.setdefault(key, value)
         self.local_process = None
 
-    def on_mount(self):
+    async def on_mount(self):
+        self.push_screen(MainScreen(self.config))
         if not self.config.get("connection_ok"):
-            self.push_screen(SetupScreen(self.config), self.setup_finished)
+            self.setup_screen = SetupScreen(self.config)
+            self.push_screen(self.setup_screen, self.setup_finished)
         else:
-            self.verify_saved_connection()
+            await self.verify_saved_connection()
 
     async def verify_saved_connection(self):
         try:
@@ -694,9 +696,10 @@ class MainApp(App):
     def setup_finished(self, success: bool | None):
         if not success:
             self.exit()
-
-    def on_screen_resume(self):
-        pass
+            return
+        setup = getattr(self, "setup_screen", None)
+        if setup and setup.pending_process:
+            self.local_process = setup.pending_process
 
 
 def main():
