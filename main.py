@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -133,8 +134,8 @@ def api_chat(base_url: str, model: str, api_key: str, messages: list[dict], time
 
 
 def check_api(base_url: str, model: str, api_key: str) -> str:
-    # Setup preflight: never keep the user waiting more than two seconds.
-    return api_chat(base_url, model, api_key, [{"role": "user", "content": "Reply only: OK"}], timeout=2)
+    # Setup preflight: allow a realistic response window for slower compatible providers.
+    return api_chat(base_url, model, api_key, [{"role": "user", "content": "Reply only: OK"}], timeout=15)
 
 
 
@@ -165,7 +166,8 @@ def ensure_llama_runtime() -> Path:
     ]
     if not candidates:
         raise RuntimeError("W najnowszym wydaniu nie znaleziono archiwum Windows x64 CPU.")
-    asset_url = candidates[0].get("browser_download_url", "")
+    asset = candidates[0]
+    asset_url = asset.get("browser_download_url", "")
     if not asset_url.startswith("https://github.com/ggml-org/llama.cpp/releases/download/"):
         raise RuntimeError("Adres pobierania silnika nie przeszedł kontroli źródła.")
     archive = runtime_root / "llama-runtime-download.zip"
@@ -174,6 +176,14 @@ def ensure_llama_runtime() -> Path:
         request = urllib.request.Request(asset_url, headers={"User-Agent": "321-Code-Local-Runtime"})
         with urllib.request.urlopen(request, timeout=120) as response, open(archive, "wb") as output:
             shutil.copyfileobj(response, output, length=1024 * 1024)
+        expected_digest = asset.get("digest", "")
+        if expected_digest.startswith("sha256:"):
+            digest = hashlib.sha256()
+            with open(archive, "rb") as downloaded:
+                for chunk in iter(lambda: downloaded.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            if digest.hexdigest().lower() != expected_digest.split(":", 1)[1].lower():
+                raise RuntimeError("Suma SHA-256 pobranego silnika jest nieprawidłowa.")
         extract_root.mkdir(parents=True, exist_ok=True)
         root_resolved = extract_root.resolve()
         with zipfile.ZipFile(archive) as bundle:
@@ -216,14 +226,16 @@ def start_and_check_local(model_path: str, server_path: str = "") -> tuple[subpr
         APP_DIR.mkdir(parents=True, exist_ok=True)
         log_path = APP_DIR / "llama-server.log"
         log_handle = open(log_path, "ab")
-        process = subprocess.Popen(
-            [str(server), "--model", str(model), "--host", "127.0.0.1", "--port", "8080", "--ctx-size", "4096"],
-            stdout=log_handle, stderr=subprocess.STDOUT, cwd=str(server.parent)
-        )
+        try:
+            process = subprocess.Popen(
+                [str(server), "--model", str(model), "--host", "127.0.0.1", "--port", "8080", "--ctx-size", "4096"],
+                stdout=log_handle, stderr=subprocess.STDOUT, cwd=str(server.parent)
+            )
+        finally:
+            log_handle.close()
         deadline = time.monotonic() + 180.0
         while time.monotonic() < deadline:
             if process.poll() is not None:
-                log_handle.close()
                 raise RuntimeError(f"Lokalny silnik zakończył działanie. Sprawdź log: {log_path}")
             if health_check(timeout=min(1.0, max(0.1, deadline - time.monotonic()))):
                 break
@@ -231,12 +243,11 @@ def start_and_check_local(model_path: str, server_path: str = "") -> tuple[subpr
         else:
             if process.poll() is None:
                 process.terminate()
-            log_handle.close()
             raise RuntimeError("Model nie uruchomił się w ciągu 180 sekund. Sprawdź ilość pamięci i log silnika.")
     try:
         answer = api_chat(base_url, "local-model", "", [
             {"role": "user", "content": "Reply only with OK."}
-        ], timeout=30)
+        ], timeout=90)
         return process, "Model działa lokalnie. " + answer[:60].replace("\n", " ")
     except Exception as exc:
         if process and process.poll() is None:
