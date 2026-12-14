@@ -34,7 +34,7 @@ Useful commands:
 2. **API** — enter a connection name, OpenAI-compatible Base URL, model name and API key.
 3. **Hugging Face** — paste a model repository or file link. If the repository contains multiple GGUF files, enter the exact filename.
 
-321 Code does **not** require or install Ollama. For local GGUF inference it can launch `llama-server` from llama.cpp directly; llama.cpp is the inference runtime, not an AI provider. The API option connects to the compatible endpoint you configure. A separate hosted 321 Code AI service/backend is not bundled in this terminal client yet.
+Local GGUF inference runs directly through the selected `llama-server` executable from llama.cpp. The API option connects only to the compatible endpoint you configure. A separate hosted 321 Code AI service/backend is not bundled in this terminal client yet.
 
 The API test sends a short generation request with a two-second network timeout. Local models are checked through the local server and a short generation request; a large model that cannot start or answer within the short test window will show an error instead of being marked as connected. Hugging Face metadata checks are quick, but downloading a model can take much longer and depends on its size and your connection.
 
