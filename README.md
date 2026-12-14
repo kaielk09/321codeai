@@ -1,6 +1,6 @@
 # 321 Code
 
-**321 Code** is a purple-and-black AI development workspace that runs entirely inside Windows CMD as a terminal UI (TUI). It does not open a separate desktop window and does not require an EXE build.
+**321 Code** is a purple-and-black AI development workspace that runs inside Windows CMD as a terminal UI (TUI). It uses a compact left navigation rail and a focused workspace area inspired by modern coding tools. It does not open a separate desktop window and does not require an EXE build.
 
 ## Install once
 
@@ -33,6 +33,8 @@ Useful commands:
 1. **Local GGUF** — select a local `.gguf` file and a compatible `llama-server.exe`.
 2. **API** — enter a connection name, OpenAI-compatible Base URL, model name and API key.
 3. **Hugging Face** — paste a model repository or file link. If the repository contains multiple GGUF files, enter the exact filename.
+
+321 Code does **not** require or install Ollama. For local GGUF inference it can launch `llama-server` from llama.cpp directly; llama.cpp is the inference runtime, not an AI provider. The API option connects to the compatible endpoint you configure. A separate hosted 321 Code AI service/backend is not bundled in this terminal client yet.
 
 The API test sends a short generation request with a two-second network timeout. Local models are checked through the local server and a short generation request; a large model that cannot start or answer within the short test window will show an error instead of being marked as connected. Hugging Face metadata checks are quick, but downloading a model can take much longer and depends on its size and your connection.
 
