@@ -382,9 +382,12 @@ class MainScreen(Screen):
                     yield Static("Approval required: " + ("Yes" if self.config.get("require_approval", True) else "No"))
                 with TabPane("</> Code", id="code-tab"):
                     yield Static("CODE EDITOR", classes="hero")
-                    yield Input(placeholder="File name (e.g. main.py)", id="code-filename")
-                    yield TextArea("# Open or paste code here", id="code-editor", language="python")
-                    yield Button("Save into selected project", id="save-code", variant="primary")
+                    yield Input(placeholder="Ścieżka do istniejącego pliku (opcjonalnie)", id="code-open-path")
+                    with Horizontal():
+                        yield Button("Open file", id="load-code")
+                        yield Input(placeholder="Nowa nazwa pliku (np. main.py)", id="code-filename")
+                    yield TextArea("# Otwórz plik projektu lub wklej kod", id="code-editor", language="python")
+                    yield Button("Save file into project", id="save-code", variant="primary")
                     yield Static("Review code before running it.", classes="hint")
                 with TabPane("▣ Projects", id="projects-tab"):
                     yield Static("PROJECT WORKSPACE", classes="hero")
@@ -498,8 +501,10 @@ class MainScreen(Screen):
             await self.test_managed_api()
         elif action == "manage-api-save":
             self.save_managed_api()
+        elif action == "load-code":
+            self.load_code()
         elif action == "save-code":
-            self.save_code()
+            await self.save_code()
         elif action == "toggle-approval":
             self.config["require_approval"] = not self.config.get("require_approval", True)
             event.button.label = "Require approval: " + ("ON" if self.config["require_approval"] else "OFF")
@@ -673,22 +678,63 @@ class MainScreen(Screen):
         except Exception as exc:
             self.query_one("#terminal-output", RichLog).write(f"Command error: {exc}")
 
-    def save_code(self):
+    def load_code(self):
+        raw = self.query_one("#code-open-path", Input).value.strip()
         folder = self.config.get("project_dir")
+        target = Path(raw) if raw else None
+        if target is None or not target.is_absolute():
+            if not folder or not Path(folder).is_dir():
+                self.notify("Najpierw wybierz folder projektu albo podaj pełną ścieżkę.", severity="warning")
+                return
+            name = self.query_one("#code-filename", Input).value.strip()
+            if not name or Path(name).name != name:
+                self.notify("Podaj nazwę pliku z projektu.", severity="warning")
+                return
+            target = Path(folder) / name
+        if not target.is_file():
+            self.notify("Nie znaleziono pliku: " + str(target), severity="error")
+            return
+        try:
+            content = target.read_text(encoding="utf-8")
+            self.query_one("#code-editor", TextArea).text = content
+            self.query_one("#code-filename", Input).value = target.name
+            self.query_one("#code-open-path", Input).value = str(target)
+            self.config["current_code_file"] = str(target)
+            write_json(CONFIG_FILE, self.config)
+            self.notify("Opened " + target.name)
+        except (OSError, UnicodeError) as exc:
+            self.notify("Nie można otworzyć pliku tekstowego: " + str(exc), severity="error")
+
+    async def save_code(self):
+        folder = self.config.get("project_dir")
+        raw_path = self.query_one("#code-open-path", Input).value.strip()
+        current = Path(raw_path) if raw_path else None
         filename = self.query_one("#code-filename", Input).value.strip()
-        if not folder or not Path(folder).is_dir():
-            self.notify("Choose a project folder first.", severity="warning")
-            return
-        if not filename or Path(filename).name != filename:
-            self.notify("Enter a simple file name, not a path.", severity="warning")
-            return
-        target = Path(folder) / filename
-        if target.exists():
-            self.notify("File already exists. This MVP will not overwrite it.", severity="warning")
-            return
-        content = self.query_one("#code-editor", TextArea).text
-        target.write_text(content, encoding="utf-8")
-        self.notify(f"Created {target.name}")
+        if current and current.is_file() and self.config.get("current_code_file") == str(current):
+            target = current
+            if not await self.app.push_screen_wait(ConfirmScreen(f"Nadpisać plik {target.name}?")):
+                return
+        else:
+            if not folder or not Path(folder).is_dir():
+                self.notify("Wybierz prawidłowy folder projektu.", severity="warning")
+                return
+            if not filename or Path(filename).name != filename:
+                self.notify("Podaj prostą nazwę pliku, bez ścieżki.", severity="warning")
+                return
+            target = Path(folder) / filename
+            if target.exists():
+                self.notify("Plik już istnieje. Otwórz go przyciskiem Open file, aby go edytować.", severity="warning")
+                return
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(self.query_one("#code-editor", TextArea).text, encoding="utf-8")
+            self.config["current_code_file"] = str(target)
+            self.query_one("#code-open-path", Input).value = str(target)
+            write_json(CONFIG_FILE, self.config)
+            self.refresh_project()
+            self.notify("Zapisano plik: " + target.name)
+        except OSError as exc:
+            self.notify("Błąd zapisu: " + str(exc), severity="error")
 
     def save_settings(self):
         try:
