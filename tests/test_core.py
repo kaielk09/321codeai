@@ -35,7 +35,7 @@ class CoreHelpersTests(unittest.TestCase):
                 "files": [{"path": "src/new.py", "content": "print('ok')"}]
             })
             changes = main.parse_agent_proposal(raw, root, max_files=5)
-            self.assertEqual(changes[0]["path"], "src/new.py")
+            self.assertEqual(Path(changes[0]["path"]).as_posix(), "src/new.py")
             self.assertFalse(changes[0]["exists"])
 
     def test_agent_proposal_rejects_parent_traversal(self):
