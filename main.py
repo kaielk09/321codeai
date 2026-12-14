@@ -354,7 +354,6 @@ class MainScreen(Screen):
         self.attachments: list[str] = []
 
     def compose(self) -> ComposeResult:
-        yield Header(show_clock=True)
         with Vertical(id="shell"):
             with Horizontal(id="brandbar"):
                 yield Static("[b #d9b8ff]321[/] [bold #f2eaff]CODE[/]  [#9a88ac]AI DEVELOPMENT STUDIO[/]", markup=True)
@@ -435,8 +434,13 @@ class MainScreen(Screen):
                     yield Static("CHAT HISTORY", classes="hero")
                     yield Static("Conversation history is kept for this running session in this initial version.")
                     yield RichLog(id="history-log", wrap=True, markup=True)
-            yield Static("321 CODE TEAM  •  YOUR MODELS  •  YOUR RULES", id="statusbar")
-        yield Footer()
+            # Single top bar; no duplicate footer/status strip.
+
+    async def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.input.id == "chat-input":
+            await self.send_chat()
+        elif event.input.id == "terminal-command":
+            await self.run_command()
 
     def on_mount(self):
         self.refresh_models()
@@ -551,8 +555,13 @@ class MainScreen(Screen):
             label.update("ATTACHMENTS  •  " + "  |  ".join(Path(p).name for p in self.attachments))
 
     async def send_chat(self):
-        prompt = self.query_one("#chat-input", Input).value.strip()
+        prompt_input = self.query_one("#chat-input", Input)
+        prompt = prompt_input.value.strip()
         if not prompt:
+            self.notify("Wpisz wiadomość przed wysłaniem.", severity="warning")
+            return
+        if not self.config.get("base_url") or not self.config.get("model"):
+            self.notify("Najpierw skonfiguruj połączenie AI w zakładce API.", severity="error")
             return
         log = self.query_one("#chat-log", RichLog)
         log.write(f"\n[bold #d8b8ff]YOU[/]\n{prompt}")
@@ -573,7 +582,7 @@ class MainScreen(Screen):
                     attachment_text.append(f"\n[ATTACHMENT: {path.name} - binary file; contents not decoded]")
             prompt += "\n\nAttached files/folders:\n" + "\n".join(attachment_text)
         self.messages.append({"role": "user", "content": prompt})
-        self.query_one("#chat-input", Input).value = ""
+        prompt_input.value = ""
         self.query_one("#send-chat", Button).disabled = True
         log.write("[#ad8bea]321 Code is thinking…[/]")
         try:
@@ -701,36 +710,42 @@ class MainApp(App):
     TITLE = "321 Code"
     SUB_TITLE = "AI Development Studio"
     CSS = """
-    Screen { background: #0b0810; color: #eee8f5; }
-    Header { background: #171020; color: #e7d5ff; }
-    Footer { background: #171020; color: #bca4d4; }
-    #shell { height: 1fr; padding: 0 1; }
-    #brandbar { height: 3; background: #120d1a; border: round #3b294d; padding: 0 2; content-align: left middle; }
+    Screen { background: #090610; color: #eee7fa; }
+    #shell { height: 1fr; padding: 1 2; }
+    #brandbar { height: 3; background: #170d25; border: round #7540a8; padding: 0 2; content-align: left middle; margin-bottom: 1; }
     #brandbar Static { width: 1fr; content-align: left middle; }
-    #connection-status { color: #8fe0b0; width: auto; content-align: right middle; }
-    TabbedContent { height: 1fr; border: round #4b3264; background: #100c16; }
-    Tab { background: #1b1424; color: #b9a7ca; }
-    Tab.-active { background: #60358b; color: #ffffff; }
-    TabPane { padding: 1 2; }
-    .hero { color: #e0c5ff; text-style: bold; padding: 1 0; }
-    .subhero { color: #a995bd; padding-bottom: 1; }
-    .hint { color: #9889a7; padding-top: 1; }
+    #connection-status { color: #a8f0c5; width: auto; content-align: right middle; }
+    TabbedContent { height: 1fr; border: round #7540a8; background: #100a19; }
+    ContentSwitcher { background: #100a19; }
+    Tab { background: #21132f; color: #d3bce9; border: none; }
+    Tab:hover { background: #39204f; color: #ffffff; }
+    Tab.-active { background: #7c3fc2; color: #ffffff; text-style: bold; }
+    TabPane { padding: 1 2; background: #100a19; }
+    .hero { color: #e7c9ff; text-style: bold; padding: 1 0; }
+    .subhero { color: #c0a3dd; padding-bottom: 1; }
+    .hint { color: #b59acb; padding-top: 1; }
     #chat-layout { height: 1fr; }
-    #chat-model { color: #b99bdb; padding-bottom: 1; }
-    #chat-log { height: 1fr; border: round #3b2b4d; background: #0d0a12; padding: 1; }
-    #attachment-list { height: 2; color: #c6a9e8; }
+    #chat-model { color: #c5a1f0; padding-bottom: 1; }
+    #chat-log { height: 1fr; border: round #63358b; background: #0b0711; padding: 1; }
+    #attachment-list { height: 2; color: #d5b5f5; }
     #chat-actions { height: 3; }
     #chat-input-row { height: 3; }
     #chat-input { width: 1fr; }
     #send-chat { width: 18; }
-    Input { border: round #48345d; background: #171020; }
-    TextArea { height: 1fr; border: round #48345d; background: #0e0a13; }
-    Button { background: #241a30; border: round #60427b; color: #e7d9f4; }
-    Button:hover { background: #3a2750; }
-    Button.-primary { background: #713bc0; border: round #a77bd5; color: white; }
-    #statusbar { height: 1; color: #8c7c9c; text-align: center; }
-    RichLog { border: round #3b2b4d; background: #0d0a12; }
-    Label { color: #c5a6e8; }
+    Input { color: #f3eaff; border: round #70449a; background: #1b1027; }
+    Input:focus { border: round #c18cff; background: #211330; }
+    TextArea { color: #f3eaff; height: 1fr; border: round #70449a; background: #0e0916; }
+    TextArea:focus { border: round #c18cff; }
+    Button { background: #2a193b; border: round #7547a0; color: #f0e3ff; }
+    Button:hover { background: #563078; color: #ffffff; }
+    Button:focus { border: round #d1a5ff; }
+    Button.-primary { background: #793fc0; border: round #bd8bf0; color: #ffffff; text-style: bold; }
+    Button.-primary:hover { background: #9655dc; }
+    RichLog { color: #eee7fa; border: round #63358b; background: #0b0711; }
+    Label { color: #d9b8ff; }
+    Static { color: #e5d8f3; }
+    ScrollBar { background: #1a1025; color: #9d5bd5; }
+    #project-files, #model-list, #terminal-output, #history-log { height: 1fr; }
     """
     def __init__(self):
         super().__init__()
