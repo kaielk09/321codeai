@@ -22,7 +22,7 @@ from textual.widgets import (
 )
 
 APP_NAME = "321 Code"
-APP_DIR = Path(os.getenv("APPDATA", str(Path.home()))) / "321Code"
+APP_DIR = Path(os.getenv("LOCALAPPDATA", os.getenv("APPDATA", str(Path.home())))) / "321Code" / "data"
 CONFIG_FILE = APP_DIR / "config.json"
 MODELS_FILE = APP_DIR / "models.json"
 DEFAULT_CONFIG = {
@@ -776,10 +776,13 @@ class MainApp(App):
 
 def main():
     parser = argparse.ArgumentParser(prog="321", description="321 Code terminal AI workspace")
+    parser.add_argument("command", nargs="?", help="use CODE to launch the workspace")
     parser.add_argument("--version", action="version", version="321 Code 1.0.0")
     parser.add_argument("--reset-setup", action="store_true", help="show the first-run AI setup again")
     parser.add_argument("--doctor", action="store_true", help="check the local installation")
     args = parser.parse_args()
+    if args.command and args.command.upper() != "CODE":
+        parser.error("the only command is CODE; run: 321 CODE")
     APP_DIR.mkdir(parents=True, exist_ok=True)
     if args.reset_setup:
         config = read_json(CONFIG_FILE, DEFAULT_CONFIG.copy())
