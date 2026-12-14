@@ -358,86 +358,101 @@ class MainScreen(Screen):
             with Horizontal(id="brandbar"):
                 yield Static("[b #d9b8ff]321[/] [bold #f2eaff]CODE[/]  [#9a88ac]AI DEVELOPMENT STUDIO[/]", markup=True)
                 yield Static("● CONNECTED", id="connection-status")
-            with TabbedContent(initial="chat-tab", id="main-tabs"):
-                with TabPane("✦ Chat", id="chat-tab"):
-                    with Vertical(id="chat-layout"):
-                        yield Static("WELCOME TO 321 CODE", classes="hero")
-                        yield Static("Your AI development workspace  •  " + self.config.get("model", "No model"), id="chat-model")
-                        yield RichLog(id="chat-log", wrap=True, markup=True, highlight=True)
-                        yield Static("No attachments", id="attachment-list")
-                        with Horizontal(id="chat-actions"):
-                            yield Button("＋ Attach files", id="attach-files")
-                            yield Button("＋ Add folder", id="attach-folder")
-                            yield Button("Clear", id="clear-attachments")
-                        with Horizontal(id="chat-input-row"):
-                            yield Input(placeholder="Ask 321 Code to explain, write or debug code…", id="chat-input")
-                            yield Button("SEND ↗", id="send-chat", variant="primary")
-                        yield Static("Files are attached to the message for analysis. Generated code is never executed automatically.", classes="hint")
-                with TabPane("◈ Agent", id="agent-tab"):
-                    yield Static("AGENT WORKSPACE", classes="hero")
-                    yield Static("Agent permissions and task boundaries", classes="subhero")
-                    yield Static("Agent mode is being built. Changes will require review and approval before files are modified.")
-                    yield Static(f"Max files per task: {self.config.get('max_files', 20)}")
-                    yield Static(f"Max actions per task: {self.config.get('max_actions', 50)}")
-                    yield Static("Approval required: " + ("Yes" if self.config.get("require_approval", True) else "No"))
-                with TabPane("</> Code", id="code-tab"):
-                    yield Static("CODE EDITOR", classes="hero")
-                    yield Input(placeholder="Ścieżka do istniejącego pliku (opcjonalnie)", id="code-open-path")
-                    with Horizontal():
-                        yield Button("Open file", id="load-code")
-                        yield Input(placeholder="Nowa nazwa pliku (np. main.py)", id="code-filename")
-                    yield TextArea("# Otwórz plik projektu lub wklej kod", id="code-editor", language="python")
-                    yield Button("Save file into project", id="save-code", variant="primary")
-                    yield Static("Review code before running it.", classes="hint")
-                with TabPane("▣ Projects", id="projects-tab"):
-                    yield Static("PROJECT WORKSPACE", classes="hero")
-                    yield Input(value=self.config.get("project_dir", ""), placeholder="Project folder path", id="project-path")
-                    with Horizontal():
-                        yield Button("Choose folder", id="choose-project", variant="primary")
-                        yield Button("Refresh files", id="refresh-project")
-                    yield RichLog(id="project-files", wrap=True, markup=True)
-                with TabPane("◉ Models", id="models-tab"):
-                    yield Static("MODEL LIBRARY", classes="hero")
-                    yield Static("GGUF models registered on this device")
-                    yield RichLog(id="model-list", wrap=True, markup=True)
-                    yield Input(placeholder="Path to .gguf file", id="model-path")
-                    with Horizontal():
-                        yield Button("Import GGUF", id="import-gguf", variant="primary")
-                        yield Button("Check active model", id="check-active")
-                with TabPane("⇄ API", id="api-manage-tab"):
-                    yield Static("API CONNECTION", classes="hero")
-                    yield Static("Ustaw aktywne połączenie OpenAI-compatible. Klucz jest przechowywany lokalnie.", classes="hint")
-                    yield Label("Nazwa połączenia")
-                    yield Input(value=self.config.get("connection_name", "Custom API"), id="manage-api-name")
-                    yield Label("Base URL")
-                    yield Input(value=self.config.get("base_url", ""), id="manage-api-url")
-                    yield Label("Model")
-                    yield Input(value=self.config.get("model", ""), id="manage-api-model")
-                    yield Label("API Key")
-                    yield Input(value=self.config.get("api_key", ""), password=True, id="manage-api-key")
-                    with Horizontal():
-                        yield Button("Test connection (2 s)", id="manage-api-test", variant="primary")
-                        yield Button("Save API", id="manage-api-save")
-                    yield Static("Test sends a short generation request. If it times out, check the URL, model name and provider status.", classes="hint")
-                with TabPane("⌘ Terminal", id="terminal-tab"):
-                    yield Static("CONTROLLED TERMINAL", classes="hero")
-                    yield Static("Only a small allowlist of inspection commands is enabled in this first TUI build.")
-                    yield Input(placeholder="git status / git log -5 --oneline / python --version / dir", id="terminal-command")
-                    yield Button("Run approved command", id="run-command", variant="primary")
-                    yield RichLog(id="terminal-output", wrap=True, markup=False)
-                with TabPane("⚙ Settings", id="settings-tab"):
-                    yield Static("SETTINGS", classes="hero")
-                    yield Label("Maximum files per task")
-                    yield Input(value=str(self.config.get("max_files", 20)), id="max-files")
-                    yield Label("Maximum actions per task")
-                    yield Input(value=str(self.config.get("max_actions", 50)), id="max-actions")
-                    yield Button("Require approval: ON", id="toggle-approval")
-                    yield Button("Save settings", id="save-settings", variant="primary")
-                with TabPane("☷ History", id="history-tab"):
-                    yield Static("CHAT HISTORY", classes="hero")
-                    yield Static("Conversation history is kept for this running session in this initial version.")
-                    yield RichLog(id="history-log", wrap=True, markup=True)
-            # Single top bar; no duplicate footer/status strip.
+            with Horizontal(id="workspace-layout"):
+                with Vertical(id="sidebar"):
+                    yield Static("[b #d9b8ff]321[/] [bold #f2eaff]CODE[/]", id="side-brand", markup=True)
+                    yield Static("WORKSPACE", classes="side-label")
+                    yield Button("✦  Chat", id="nav-chat", classes="nav-button active")
+                    yield Button("◈  Agent", id="nav-agent", classes="nav-button")
+                    yield Button("</>  Code", id="nav-code", classes="nav-button")
+                    yield Button("▣  Projects", id="nav-projects", classes="nav-button")
+                    yield Button("◉  Models", id="nav-models", classes="nav-button")
+                    yield Static("CONFIGURATION", classes="side-label")
+                    yield Button("⇄  API", id="nav-api", classes="nav-button")
+                    yield Button("⌘  Terminal", id="nav-terminal", classes="nav-button")
+                    yield Button("⚙  Settings", id="nav-settings", classes="nav-button")
+                    yield Button("☷  History", id="nav-history", classes="nav-button")
+                    yield Static("321 CODE TEAM", id="side-footer")
+                with Vertical(id="content-area"):
+                    with ContentSwitcher(initial="chat-view", id="workspace"):
+                        with Vertical(id="chat-view"):
+                            with Vertical(id="chat-layout"):
+                                yield Static("WELCOME TO 321 CODE", classes="hero")
+                                yield Static("Your AI development workspace  •  " + self.config.get("model", "No model"), id="chat-model")
+                                yield RichLog(id="chat-log", wrap=True, markup=True, highlight=True)
+                                yield Static("No attachments", id="attachment-list")
+                                with Horizontal(id="chat-actions"):
+                                    yield Button("＋ Attach files", id="attach-files")
+                                    yield Button("＋ Add folder", id="attach-folder")
+                                    yield Button("Clear", id="clear-attachments")
+                                with Horizontal(id="chat-input-row"):
+                                    yield Input(placeholder="Ask 321 Code to explain, write or debug code…", id="chat-input")
+                                    yield Button("SEND ↗", id="send-chat", variant="primary")
+                                yield Static("Files are attached to the message for analysis. Generated code is never executed automatically.", classes="hint")
+                        with Vertical(id="agent-view"):
+                            yield Static("AGENT WORKSPACE", classes="hero")
+                            yield Static("Agent permissions and task boundaries", classes="subhero")
+                            yield Static("Agent mode is being built. Changes will require review and approval before files are modified.")
+                            yield Static(f"Max files per task: {self.config.get('max_files', 20)}")
+                            yield Static(f"Max actions per task: {self.config.get('max_actions', 50)}")
+                            yield Static("Approval required: " + ("Yes" if self.config.get("require_approval", True) else "No"))
+                        with Vertical(id="code-view"):
+                            yield Static("CODE EDITOR", classes="hero")
+                            yield Input(placeholder="Ścieżka do istniejącego pliku (opcjonalnie)", id="code-open-path")
+                            with Horizontal():
+                                yield Button("Open file", id="load-code")
+                                yield Input(placeholder="Nowa nazwa pliku (np. main.py)", id="code-filename")
+                            yield TextArea("# Otwórz plik projektu lub wklej kod", id="code-editor", language="python")
+                            yield Button("Save file into project", id="save-code", variant="primary")
+                            yield Static("Review code before running it.", classes="hint")
+                        with Vertical(id="projects-view"):
+                            yield Static("PROJECT WORKSPACE", classes="hero")
+                            yield Input(value=self.config.get("project_dir", ""), placeholder="Project folder path", id="project-path")
+                            with Horizontal():
+                                yield Button("Choose folder", id="choose-project", variant="primary")
+                                yield Button("Refresh files", id="refresh-project")
+                            yield RichLog(id="project-files", wrap=True, markup=True)
+                        with Vertical(id="models-view"):
+                            yield Static("MODEL LIBRARY", classes="hero")
+                            yield Static("GGUF models registered on this device")
+                            yield RichLog(id="model-list", wrap=True, markup=True)
+                            yield Input(placeholder="Path to .gguf file", id="model-path")
+                            with Horizontal():
+                                yield Button("Import GGUF", id="import-gguf", variant="primary")
+                                yield Button("Check active model", id="check-active")
+                        with Vertical(id="api-view"):
+                            yield Static("API CONNECTION", classes="hero")
+                            yield Static("Ustaw aktywne połączenie OpenAI-compatible. Klucz jest przechowywany lokalnie.", classes="hint")
+                            yield Label("Nazwa połączenia")
+                            yield Input(value=self.config.get("connection_name", "Custom API"), id="manage-api-name")
+                            yield Label("Base URL")
+                            yield Input(value=self.config.get("base_url", ""), id="manage-api-url")
+                            yield Label("Model")
+                            yield Input(value=self.config.get("model", ""), id="manage-api-model")
+                            yield Label("API Key")
+                            yield Input(value=self.config.get("api_key", ""), password=True, id="manage-api-key")
+                            with Horizontal():
+                                yield Button("Test connection (2 s)", id="manage-api-test", variant="primary")
+                                yield Button("Save API", id="manage-api-save")
+                            yield Static("Test sends a short generation request. If it times out, check the URL, model name and provider status.", classes="hint")
+                        with Vertical(id="terminal-view"):
+                            yield Static("CONTROLLED TERMINAL", classes="hero")
+                            yield Static("Only a small allowlist of inspection commands is enabled in this first TUI build.")
+                            yield Input(placeholder="git status / git log -5 --oneline / python --version / dir", id="terminal-command")
+                            yield Button("Run approved command", id="run-command", variant="primary")
+                            yield RichLog(id="terminal-output", wrap=True, markup=False)
+                        with Vertical(id="settings-view"):
+                            yield Static("SETTINGS", classes="hero")
+                            yield Label("Maximum files per task")
+                            yield Input(value=str(self.config.get("max_files", 20)), id="max-files")
+                            yield Label("Maximum actions per task")
+                            yield Input(value=str(self.config.get("max_actions", 50)), id="max-actions")
+                            yield Button("Require approval: ON", id="toggle-approval")
+                            yield Button("Save settings", id="save-settings", variant="primary")
+                        with Vertical(id="history-view"):
+                            yield Static("CHAT HISTORY", classes="hero")
+                            yield Static("Conversation history is kept for this running session in this initial version.")
+                            yield RichLog(id="history-log", wrap=True, markup=True)
 
     async def on_input_submitted(self, event: Input.Submitted) -> None:
         if event.input.id == "chat-input":
@@ -473,6 +488,19 @@ class MainScreen(Screen):
 
     async def on_button_pressed(self, event: Button.Pressed):
         action = event.button.id
+        nav_views = {
+            "nav-chat": "chat-view", "nav-agent": "agent-view",
+            "nav-code": "code-view", "nav-projects": "projects-view",
+            "nav-models": "models-view", "nav-api": "api-view",
+            "nav-terminal": "terminal-view", "nav-settings": "settings-view",
+            "nav-history": "history-view",
+        }
+        if action in nav_views:
+            self.query_one("#workspace", ContentSwitcher).current = nav_views[action]
+            for item in self.query(".nav-button"):
+                item.remove_class("active")
+            event.button.add_class("active")
+            return
         if action == "attach-files":
             self.pick_files()
         elif action == "attach-folder":
@@ -757,8 +785,19 @@ class MainApp(App):
     SUB_TITLE = "AI Development Studio"
     CSS = """
     Screen { background: #090610; color: #eee7fa; }
-    #shell { height: 1fr; padding: 1 2; }
-    #brandbar { height: 3; background: #170d25; border: round #7540a8; padding: 0 2; content-align: left middle; margin-bottom: 1; }
+    #shell { height: 1fr; padding: 1; background: #08050f; }
+    #brandbar { height: 3; background: #120b1d; border: round #56317a; padding: 0 2; content-align: left middle; margin-bottom: 1; }
+    #workspace-layout { height: 1fr; }
+    #sidebar { width: 21; background: #100a18; border: round #38234e; padding: 1; }
+    #side-brand { height: 3; content-align: left middle; padding-left: 1; }
+    .side-label { height: 2; color: #9474b1; text-style: bold; padding: 1 1 0 1; }
+    Button.nav-button { width: 100%; height: 3; min-height: 3; border: none; background: #100a18; color: #c9b8da; content-align: left middle; padding: 0 1; }
+    Button.nav-button:hover { background: #261536; color: #ffffff; }
+    Button.nav-button.active { background: #51277b; color: #ffffff; text-style: bold; }
+    #side-footer { dock: bottom; height: 2; color: #775c91; content-align: center middle; }
+    #content-area { width: 1fr; height: 1fr; padding-left: 1; }
+    #workspace { height: 1fr; }
+    ContentSwitcher > Vertical { height: 1fr; padding: 1 2; }
     #brandbar Static { width: 1fr; content-align: left middle; }
     #connection-status { color: #a8f0c5; width: auto; content-align: right middle; }
     TabbedContent { height: 1fr; border: round #7540a8; background: #100a19; }
