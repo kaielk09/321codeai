@@ -77,34 +77,46 @@ def start_and_check_local(model_path: str, server_path: str) -> tuple[subprocess
         raise RuntimeError("Nie znaleziono prawidłowego pliku GGUF.")
     if not server.is_file():
         raise RuntimeError("Nie znaleziono llama-server.exe. Wskaż plik wykonywalny llama.cpp.")
+
+    # Check/startup preflight is capped at two seconds. Large GGUF files may
+    # continue loading after the main workspace opens.
+    import time
+    import urllib.error
+    import urllib.request
+
     base_url = "http://127.0.0.1:8080/v1"
-    try:
-        check_api(base_url, "local-model", "")
-        return None, check_api(base_url, "local-model", "")
-    except Exception:
-        pass
-    log_path = APP_DIR / "llama-server.log"
+    health_url = "http://127.0.0.1:8080/health"
+
+    def server_ready() -> bool:
+        try:
+            request = urllib.request.Request(health_url, method="GET")
+            with urllib.request.urlopen(request, timeout=0.25) as response:
+                return 200 <= response.status < 500
+        except Exception:
+            return False
+
+    if server_ready():
+        return None, "Local model server is responding."
+
     APP_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = APP_DIR / "llama-server.log"
     log_handle = open(log_path, "ab")
     process = subprocess.Popen(
         [str(server), "--model", str(model), "--host", "127.0.0.1", "--port", "8080", "--ctx-size", "4096"],
         stdout=log_handle, stderr=subprocess.STDOUT,
         cwd=str(server.parent)
     )
-    last_error = "Serwer nie uruchomił się."
-    import time
-    for _ in range(90):
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
         if process.poll() is not None:
-            break
-        try:
-            answer = check_api(base_url, "local-model", "")
-            return process, answer
-        except Exception as exc:
-            last_error = str(exc)
-            time.sleep(1)
-    if process.poll() is None:
-        process.terminate()
-    raise RuntimeError("Model nie przeszedł testu generowania. " + last_error + f" Log: {log_path}")
+            raise RuntimeError(f"llama-server zakończył działanie. Sprawdź log: {log_path}")
+        if server_ready():
+            return process, "Local model server is ready."
+        time.sleep(0.1)
+
+    if process.poll() is not None:
+        raise RuntimeError(f"llama-server zakończył działanie. Sprawdź log: {log_path}")
+    return process, "Model został uruchomiony; duży plik może jeszcze ładować się w tle."
 
 
 def parse_hf_link(value: str) -> tuple[str, str | None]:
