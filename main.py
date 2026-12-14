@@ -684,14 +684,14 @@ class MainApp(App):
         self.local_process = None
 
     async def on_mount(self):
-        self.push_screen(MainScreen(self.config))
-        if not self.config.get("connection_ok"):
-            self.setup_screen = SetupScreen(self.config)
-            self.push_screen(self.setup_screen, self.setup_finished)
-        else:
-            await self.verify_saved_connection()
+        if self.config.get("connection_ok"):
+            if await self.verify_saved_connection():
+                self.push_screen(MainScreen(self.config))
+                return
+        self.setup_screen = SetupScreen(self.config)
+        self.push_screen(self.setup_screen, self.setup_finished)
 
-    async def verify_saved_connection(self):
+    async def verify_saved_connection(self) -> bool:
         try:
             if self.config.get("source") in ("local", "huggingface"):
                 process, _ = await asyncio.to_thread(
@@ -702,9 +702,11 @@ class MainApp(App):
                 await asyncio.to_thread(
                     check_api, self.config["base_url"], self.config["model"], self.config.get("api_key", "")
                 )
+            return True
         except Exception as exc:
             self.notify("Saved AI connection failed: " + str(exc), severity="warning")
-            self.push_screen(SetupScreen(self.config), self.setup_finished)
+            self.config["connection_ok"] = False
+            return False
 
     def setup_finished(self, success: bool | None):
         if not success:
@@ -713,6 +715,7 @@ class MainApp(App):
         setup = getattr(self, "setup_screen", None)
         if setup and setup.pending_process:
             self.local_process = setup.pending_process
+        self.push_screen(MainScreen(self.config))
 
 
 def main():
