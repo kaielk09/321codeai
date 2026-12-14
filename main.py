@@ -27,6 +27,7 @@ APP_NAME = "321 Code"
 APP_DIR = Path(os.getenv("LOCALAPPDATA", os.getenv("APPDATA", str(Path.home())))) / "321Code" / "data"
 CONFIG_FILE = APP_DIR / "config.json"
 MODELS_FILE = APP_DIR / "models.json"
+HISTORY_FILE = APP_DIR / "chat_history.json"
 DEFAULT_CONFIG = {
     "source": "", "base_url": "", "model": "", "api_key": "",
     "model_path": "", "llama_server": "", "project_dir": "",
@@ -44,7 +45,68 @@ def read_json(path: Path, default):
 
 def write_json(path: Path, data):
     APP_DIR.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    temporary.replace(path)
+
+
+def save_chat_history(messages: list[dict]) -> None:
+    clean = [
+        {"role": item.get("role"), "content": str(item.get("content", ""))[:50000]}
+        for item in messages[-80:]
+        if item.get("role") in ("user", "assistant")
+    ]
+    write_json(HISTORY_FILE, clean)
+
+
+def load_chat_history() -> list[dict]:
+    value = read_json(HISTORY_FILE, [])
+    if not isinstance(value, list):
+        return []
+    return [
+        {"role": item["role"], "content": str(item.get("content", ""))}
+        for item in value[-80:]
+        if isinstance(item, dict) and item.get("role") in ("user", "assistant")
+    ]
+
+
+def collect_folder_sources(folder: Path, max_files: int = 20, max_total_chars: int = 120000) -> str:
+    allowed = {
+        ".py", ".lua", ".js", ".jsx", ".ts", ".tsx", ".json", ".md", ".java",
+        ".html", ".css", ".xml", ".yml", ".yaml", ".toml", ".ini", ".cfg",
+        ".txt", ".csv", ".cs", ".cpp", ".h", ".hpp", ".rs", ".go", ".sh", ".bat"
+    }
+    ignored = {".git", ".venv", "venv", "__pycache__", "node_modules", "dist", "build", ".idea", ".vscode"}
+    pieces = []
+    used = 0
+    count = 0
+    for current, dirs, files in os.walk(folder):
+        dirs[:] = sorted(d for d in dirs if d not in ignored)
+        for name in sorted(files):
+            path = Path(current) / name
+            if path.suffix.lower() not in allowed:
+                continue
+            if count >= max(1, max_files) or used >= max_total_chars:
+                break
+            try:
+                if path.stat().st_size > 256_000:
+                    continue
+                content = path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            remaining = max_total_chars - used
+            content = content[:min(16000, remaining)]
+            if not content:
+                continue
+            block = f"\n\n--- PROJECT FILE: {path.relative_to(folder)} ---\n{content}"
+            pieces.append(block)
+            used += len(block)
+            count += 1
+        if count >= max(1, max_files) or used >= max_total_chars:
+            break
+    if not pieces:
+        return f"\n[PROJECT FOLDER: {folder} — no supported text/source files found]"
+    return f"\n[PROJECT SOURCE CONTEXT: {count} files, {used} characters]" + "".join(pieces)
 
 
 def api_chat(base_url: str, model: str, api_key: str, messages: list[dict], timeout=90) -> str:
@@ -399,7 +461,7 @@ class MainScreen(Screen):
     def __init__(self, config: dict):
         super().__init__()
         self.config = config
-        self.messages: list[dict] = []
+        self.messages: list[dict] = load_chat_history()
         self.attachments: list[str] = []
 
     def compose(self) -> ComposeResult:
@@ -433,7 +495,8 @@ class MainScreen(Screen):
                                 with Horizontal(id="chat-actions"):
                                     yield Button("＋ Attach files", id="attach-files")
                                     yield Button("＋ Add folder", id="attach-folder")
-                                    yield Button("Clear", id="clear-attachments")
+                                    yield Button("Clear files", id="clear-attachments")
+                                    yield Button("New chat", id="clear-chat")
                                 with Horizontal(id="chat-input-row"):
                                     yield Input(placeholder="Ask 321 Code to explain, write or debug code…", id="chat-input")
                                     yield Button("SEND ↗", id="send-chat", variant="primary")
@@ -500,7 +563,7 @@ class MainScreen(Screen):
                             yield Button("Save settings", id="save-settings", variant="primary")
                         with Vertical(id="history-view"):
                             yield Static("CHAT HISTORY", classes="hero")
-                            yield Static("Conversation history is kept for this running session in this initial version.")
+                            yield Static("Local conversation history. The latest 80 messages are saved on this computer.")
                             yield RichLog(id="history-log", wrap=True, markup=True)
 
     async def on_input_submitted(self, event: Input.Submitted) -> None:
@@ -512,8 +575,19 @@ class MainScreen(Screen):
     def on_mount(self):
         self.refresh_models()
         self.refresh_project()
-        self.query_one("#chat-log", RichLog).write("[bold #c9a5f1]321 Code AI[/]  Connected. What are we building?")
-        self.query_one("#history-log", RichLog).write("Session started.")
+        chat_log = self.query_one("#chat-log", RichLog)
+        history_log = self.query_one("#history-log", RichLog)
+        if self.messages:
+            chat_log.write("[bold #c9a5f1]321 Code AI[/]  Previous local conversation restored.")
+            for item in self.messages:
+                role = item["role"]
+                title = "YOU" if role == "user" else "321 CODE AI"
+                color = "#d8b8ff" if role == "user" else "#c7a2f1"
+                chat_log.write(f"\n[bold {color}]{title}[/]\n{item['content']}")
+                history_log.write(f"[bold {color}]{title}[/]\n{item['content'][:1200]}")
+        else:
+            chat_log.write("[bold #c9a5f1]321 Code AI[/]  Connected. What are we building?")
+            history_log.write("No saved conversation yet.")
 
     def refresh_models(self):
         log = self.query_one("#model-list", RichLog)
@@ -532,8 +606,27 @@ class MainScreen(Screen):
         if not path.is_dir():
             log.write("Choose a valid project folder to list files.")
             return
-        for item in sorted(path.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))[:250]:
-            log.write(("📁 " if item.is_dir() else "📄 ") + item.name)
+        ignored = {".git", ".venv", "venv", "__pycache__", "node_modules", "dist", "build"}
+        shown = 0
+        for current, dirs, files in os.walk(path):
+            dirs[:] = sorted(d for d in dirs if d not in ignored)
+            depth = len(Path(current).relative_to(path).parts)
+            if depth >= 4:
+                dirs[:] = []
+            for name in sorted(dirs):
+                rel = (Path(current) / name).relative_to(path)
+                log.write("📁 " + str(rel) + "/")
+                shown += 1
+                if shown >= 250:
+                    log.write("… listing limited to 250 entries")
+                    return
+            for name in sorted(files):
+                rel = (Path(current) / name).relative_to(path)
+                log.write("📄 " + str(rel))
+                shown += 1
+                if shown >= 250:
+                    log.write("… listing limited to 250 entries")
+                    return
 
     async def on_button_pressed(self, event: Button.Pressed):
         action = event.button.id
@@ -557,6 +650,14 @@ class MainScreen(Screen):
         elif action == "clear-attachments":
             self.attachments.clear()
             self.update_attachments()
+        elif action == "clear-chat":
+            if await self.app.push_screen_wait(ConfirmScreen("Start a new chat? The saved history file will be cleared.")):
+                self.messages.clear()
+                save_chat_history(self.messages)
+                self.query_one("#chat-log", RichLog).clear()
+                self.query_one("#history-log", RichLog).clear()
+                self.query_one("#chat-log", RichLog).write("[bold #c9a5f1]321 Code AI[/]  New conversation started.")
+                self.query_one("#history-log", RichLog).write("New conversation.")
         elif action == "send-chat":
             await self.send_chat()
         elif action == "choose-project":
@@ -658,18 +759,23 @@ class MainScreen(Screen):
                     except OSError:
                         attachment_text.append(f"\n[ATTACHMENT: {path.name} - could not read]")
                 elif path.is_dir():
-                    names = [p.name for p in list(path.iterdir())[:100]]
-                    attachment_text.append(f"\n[FOLDER: {path}]\nItems: {', '.join(names)}")
+                    attachment_text.append(collect_folder_sources(
+                        path,
+                        max_files=int(self.config.get("max_files", 20)),
+                        max_total_chars=120000
+                    ))
                 else:
                     attachment_text.append(f"\n[ATTACHMENT: {path.name} - binary file; contents not decoded]")
             prompt += "\n\nAttached files/folders:\n" + "\n".join(attachment_text)
         self.messages.append({"role": "user", "content": prompt})
+        save_chat_history(self.messages)
         prompt_input.value = ""
         self.query_one("#send-chat", Button).disabled = True
         log.write("[#ad8bea]321 Code is thinking…[/]")
         try:
             answer = await asyncio.to_thread(api_chat, self.config["base_url"], self.config["model"], self.config.get("api_key", ""), self.messages[-20:])
             self.messages.append({"role": "assistant", "content": answer})
+            save_chat_history(self.messages)
             log.write(f"\n[bold #c7a2f1]321 CODE AI[/]\n{answer}")
             self.query_one("#history-log", RichLog).write(f"[#c7a2f1]YOU:[/] {prompt[:300]}\n[#c7a2f1]AI:[/] {answer[:700]}")
             self.attachments.clear()
@@ -695,7 +801,7 @@ class MainScreen(Screen):
             models.append({"name": file.stem, "path": str(file), "source": "local"})
             write_json(MODELS_FILE, models)
         self.refresh_models()
-        self.notify("GGUF added to the library. To activate it, configure its llama.cpp server in setup.")
+        self.notify("GGUF added to the local model library. Use First-time setup to activate it.")
 
     def save_managed_api(self):
         self.config["connection_name"] = self.query_one("#manage-api-name", Input).value.strip() or "Custom API"
@@ -738,19 +844,29 @@ class MainScreen(Screen):
 
     async def run_command(self):
         command = self.query_one("#terminal-command", Input).value.strip()
-        allowed = {"git status", "git log -5 --oneline", "python --version", "py --version", "dir"}
-        if command not in allowed:
+        allowed = {
+            "git status": ["git", "status"],
+            "git log -5 --oneline": ["git", "log", "-5", "--oneline"],
+            "python --version": [sys.executable, "--version"],
+            "py --version": ["py", "--version"],
+        }
+        if command not in allowed and command != "dir":
             self.notify("Command blocked. Only listed inspection commands are allowed.", severity="warning")
             return
         folder = self.config.get("project_dir") or str(Path.home())
         if not await self.app.push_screen_wait(ConfirmScreen(f"Run command in {folder}?\n\n{command}")):
             return
         try:
-            result = await asyncio.to_thread(
-                subprocess.run, command, cwd=folder, shell=True, capture_output=True,
-                text=True, timeout=20
-            )
-            output = (result.stdout or "") + (result.stderr or "")
+            if command == "dir":
+                output = "\n".join(sorted(os.listdir(folder))) or "(empty folder)"
+            else:
+                result = await asyncio.to_thread(
+                    subprocess.run, allowed[command], cwd=folder, shell=False,
+                    capture_output=True, text=True, timeout=20
+                )
+                output = (result.stdout or "") + (result.stderr or "")
+                if result.returncode:
+                    output += f"\n[exit code: {result.returncode}]"
             self.query_one("#terminal-output", RichLog).write(f"> {command}\n{output or '(no output)'}")
         except Exception as exc:
             self.query_one("#terminal-output", RichLog).write(f"Command error: {exc}")
