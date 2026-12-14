@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "main.py"
+      - "tests/**"
       - "requirements.txt"
       - "pyproject.toml"
       - "install.ps1"
