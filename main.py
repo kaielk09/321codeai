@@ -543,6 +543,7 @@ class SetupScreen(ModalScreen[bool]):
     .hint { color: #9486a3; }
     Input { border: round #49345f; background: #171020; }
     Button { margin-top: 1; }
+    #browse-local-model { width: 5; min-width: 5; }
     #setup-status { height: 3; color: #d7c2ef; padding: 1; }
     TabbedContent { height: 1fr; }
     TabPane { padding: 1; }
@@ -1497,6 +1498,7 @@ class MainApp(App):
     }
     Button.-primary:hover { background: #9655dc; }
     Button:disabled { color: #766b82; background: #171020; }
+    #browse-code-file, #browse-gguf { width: 5; min-width: 5; }
     RichLog {
         color: #eee7fa;
         border: round #56317a;
