@@ -1,6 +1,6 @@
 # 321 Code
 
-**321 Code** to środowisko programistyczne AI działające bezpośrednio w Windows CMD jako interfejs terminalowy (TUI). Projekt ma ciemny, czarno-fioletowy wygląd, nawigację po lewej stronie i osobne widoki do pracy z kodem. Nie otwiera dodatkowego okna pulpitu i na tym etapie nie wymaga budowania pliku EXE.
+**321 Code** to uniwersalne środowisko programistyczne AI dla programistów, uczniów, hobbystów i zespołów. Interfejs pozostaje w całości w terminalu Windows CMD (TUI) — nie zamieniamy go na osobną aplikację okienkową. Czarno-fioletowy workspace ma służyć do pracy z różnymi językami, frameworkami i repozytoriami, a nie tylko z jednym projektem lub komputerem. Każdy użytkownik wybiera własny model, folder projektu i ustawienia.
 
 ## Instalacja
 
@@ -39,7 +39,8 @@ Silnik lokalny może uruchamiać się do 180 sekund, a test generowania odpowied
 - **Czat** — rozmowa z modelem, załączanie plików i folderów oraz lokalna historia do 80 ostatnich wiadomości.
 - **Agent** — analizuje wybrany projekt, przygotowuje propozycję zmian i pokazuje listę plików przed zapisem. Zmiany wymagają zatwierdzenia.
 - **Edytor kodu** — otwieranie i zapisywanie plików w wybranym folderze projektu.
-- **Projekty** — przeglądanie struktury folderów i plików.
+- **Projekty** — przeglądanie struktury folderów i plików oraz automatyczne rozpoznawanie języków na podstawie rozszerzeń plików.
+- **Wykrywanie środowiska** — diagnostyka systemu, architektury, procesora, RAM, karty graficznej i dostępnych narzędzi programistycznych.
 - **Biblioteka modeli** — lista zaimportowanych modeli GGUF.
 - **Połączenie API** — konfiguracja i test zgodnego endpointu.
 - **Terminal** — ograniczona lista komend diagnostycznych, bez dowolnego wykonywania poleceń powłoki.
@@ -68,6 +69,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File uninstall.ps1
 
 Skrypt usuwa prywatne środowisko aplikacji i aliasy komend. Nie usuwa folderów projektów ani modeli zapisanych poza prywatnym katalogiem aplikacji.
 
+## Uniwersalność
+
+Skaner projektu rozpoznaje m.in. Python, Lua, JavaScript, TypeScript, Java, Kotlin, Scala, C, C++, C#, F#, Rust, Go, Ruby, PHP, Swift, Dart, R, Julia, Elixir, Erlang, Haskell, Perl, Shell, PowerShell, HTML, CSS, SCSS, Vue, Svelte, Astro, SQL, Terraform, GraphQL i pliki konfiguracyjne. Lista jest oparta o typy plików, więc można pracować także z repozytoriami zawierającymi wiele języków jednocześnie.
+
+Polecenie `321 --doctor` pokazuje profil komputera oraz wykryte narzędzia (np. Python, Node.js, Java, .NET, Go, Rust, GCC, Lua i Git). Wykrywanie służy diagnostyce — nie oznacza, że każdy kompilator jest instalowany automatycznie.
+
+Interfejs i instalator pozostają obecnie przeznaczone dla Windows i CMD. Obsługa Linux/macOS nie jest jeszcze gotowa.
+
 ## Aktualne ograniczenia
 
-To nadal rozwijana wersja MVP. Agent obsługuje propozycje pełnej zawartości plików JSON, ale nie ma jeszcze wizualnego podglądu różnic linia po linii ani zaawansowanego systemu patchy. Wbudowany silnik llama.cpp korzysta obecnie z pakietu Windows x64 CPU — automatyczny dobór wersji CUDA/GPU pozostaje do wdrożenia. API obsługuje endpointy zgodne z OpenAI Chat Completions.
+To nadal rozwijana wersja MVP. Agent obsługuje propozycje pełnej zawartości plików JSON, ale nie ma jeszcze wizualnego podglądu różnic linia po linii ani zaawansowanego systemu patchy. Wbudowany silnik llama.cpp korzysta obecnie z pakietu Windows x64 CPU — wykrywanie GPU jest dostępne w diagnostyce, ale automatyczny dobór wersji CUDA/GPU pozostaje do wdrożenia. API obsługuje endpointy zgodne z OpenAI Chat Completions.
