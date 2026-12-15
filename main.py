@@ -555,6 +555,23 @@ class SetupScreen(ModalScreen[bool]):
         self.config = config
         self.pending_process = None
 
+    def choose_file(self, title="Wybierz plik", filetypes=None):
+        try:
+            import tkinter as tk
+            from tkinter import filedialog
+            root = tk.Tk()
+            root.withdraw()
+            root.attributes("-topmost", True)
+            path = filedialog.askopenfilename(
+                title=title,
+                filetypes=filetypes or [("Wszystkie pliki", "*.*")]
+            )
+            root.destroy()
+            return path
+        except Exception as exc:
+            self.app.notify(f"Błąd wyboru pliku: {exc}", severity="error")
+            return ""
+
     def compose(self) -> ComposeResult:
         with Vertical(id="setup-card"):
             yield Static("321 CODE  /  KONFIGURACJA", id="setup-title")
