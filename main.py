@@ -1002,7 +1002,7 @@ class MainScreen(Screen):
                 save_chat_history(self.messages)
                 self.query_one("#chat-log", RichLog).clear()
                 self.query_one("#history-log", RichLog).clear()
-                self.query_one("#chat-log", RichLog).write("[bold #c9a5f1]321 Code AI[/]  New conversation started.")
+                self.query_one("#chat-log", RichLog).write("[bold #c9a5f1]MODEL[/]  Nowa rozmowa.")
                 self.query_one("#history-log", RichLog).write("Nowa rozmowa.")
         elif action == "send-chat":
             await self.send_chat()
