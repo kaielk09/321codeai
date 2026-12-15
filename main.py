@@ -873,7 +873,10 @@ class MainScreen(Screen):
                             yield Static("Historia jest zapisywana lokalnie. Zachowywanych jest maksymalnie 80 ostatnich wiadomości.")
                             yield RichLog(id="history-log", wrap=True, markup=True)
 
-    async def on_input_submitted(self, event: Input.Submitted) -> None:
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        self.run_worker(self.handle_input_submitted(event), name="input-submitted", exclusive=False)
+
+    async def handle_input_submitted(self, event: Input.Submitted) -> None:
         if event.input.id == "chat-input":
             await self.send_chat()
         elif event.input.id == "terminal-command":
@@ -942,7 +945,14 @@ class MainScreen(Screen):
                     log.write("… listing limited to 250 entries")
                     return
 
-    async def on_button_pressed(self, event: Button.Pressed):
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        self.run_worker(
+            self.handle_button_pressed(event),
+            name=f"button-{event.button.id or 'unknown'}",
+            exclusive=False,
+        )
+
+    async def handle_button_pressed(self, event: Button.Pressed):
         action = event.button.id
         nav_views = {
             "nav-chat": "chat-view", "nav-agent": "agent-view",
@@ -1601,13 +1611,153 @@ class MainApp(App):
         padding: 1;
         border-top: solid #49305f;
     }
-    ConfirmScreen { align: center middle; background: #08060dcc; }
+    ConfirmScreen { align: center middle; background: #08060de8; }
     #confirm-box {
-        width: 64;
-        border: round #8755b5;
-        background: #100b18;
-        padding: 2;
+        width: 68;
+        max-width: 90%;
+        border: round #a970e8;
+        background: #120b1d;
+        padding: 2 3;
     }
+
+    /* 321 Code — refreshed terminal workspace */
+    #shell { padding: 1 2; }
+    #brandbar {
+        height: 4;
+        border: round #9860d0;
+        background: #160d25;
+        padding: 0 2;
+        margin-bottom: 1;
+    }
+    #brandbar Static:first-child {
+        color: #f5eaff;
+        text-style: bold;
+        content-align: left middle;
+    }
+    #connection-status {
+        color: #b8f5d0;
+        text-style: bold;
+        content-align: right middle;
+    }
+    #sidebar {
+        width: 25;
+        min-width: 23;
+        border: round #5b3b78;
+        background: #110b1b;
+        padding: 1;
+    }
+    .side-label {
+        color: #b98ae8;
+        text-style: bold;
+        padding: 1 1 0 1;
+        margin-top: 1;
+    }
+    Button.nav-button {
+        height: 3;
+        min-height: 3;
+        border: none;
+        background: #110b1b;
+        color: #cbbbdc;
+        padding: 0 2;
+        margin-bottom: 0;
+    }
+    Button.nav-button:hover {
+        background: #2b1b3d;
+        color: #ffffff;
+    }
+    Button.nav-button.active {
+        background: #6735a0;
+        color: #ffffff;
+        text-style: bold;
+    }
+    #content-area { padding-left: 1; }
+    ContentSwitcher > Vertical {
+        border: round #5b3b78;
+        background: #100a18;
+        padding: 1 2;
+    }
+    .hero {
+        color: #f2e3ff;
+        text-style: bold;
+        padding: 1 1;
+        border-bottom: solid #6a438b;
+        margin-bottom: 1;
+    }
+    .subhero { color: #d0b1ee; padding: 0 1 1 1; }
+    .hint { color: #a995bb; padding: 1 1; }
+    Input {
+        border: round #745092;
+        background: #191124;
+        color: #f5edff;
+    }
+    Input:focus {
+        border: round #c28cff;
+        background: #211431;
+    }
+    TextArea {
+        border: round #745092;
+        background: #0b0812;
+        color: #f5edff;
+    }
+    TextArea:focus { border: round #c28cff; }
+    Button {
+        min-width: 14;
+        height: 3;
+        border: round #765095;
+        background: #241633;
+        color: #eee3fa;
+        text-style: bold;
+    }
+    Button:hover { border: round #c28cff; background: #543078; color: #ffffff; }
+    Button.-primary {
+        border: round #c18af2;
+        background: #713db0;
+        color: #ffffff;
+        text-style: bold;
+    }
+    Button.-primary:hover { background: #8d50ca; }
+    Button:disabled { color: #756982; background: #171020; border: round #352542; }
+    RichLog {
+        border: round #68468a;
+        background: #090710;
+        color: #eee7fa;
+        padding: 1 2;
+    }
+    Label { color: #d7b6f5; text-style: bold; padding: 1 1 0 1; }
+    TabbedContent { border: round #8051ac; background: #100a19; }
+    Tab { background: #21132f; color: #d3bce9; }
+    Tab.-active { background: #7540b2; color: #ffffff; text-style: bold; }
+    TabPane { background: #100a19; padding: 1 2; }
+    #chat-log { border: round #8051ac; background: #090710; padding: 1 2; }
+    #chat-input-row { height: 4; }
+    #chat-input { height: 3; }
+    #send-chat { width: 18; min-width: 18; height: 3; }
+    #chat-actions { height: 4; }
+    #attachment-list {
+        height: 2;
+        color: #d7b8f5;
+        background: #160e22;
+        border: round #49305f;
+        padding: 0 1;
+    }
+    #browse-code-file, #browse-gguf {
+        width: 9;
+        min-width: 9;
+        height: 3;
+        border: round #c18af2;
+        background: #713db0;
+        color: #ffffff;
+        text-style: bold;
+    }
+    #setup-card {
+        border: round #a970e8;
+        background: #120b1d;
+        padding: 1 3;
+    }
+    #setup-title { color: #f5eaff; text-style: bold; }
+    #setup-subtitle { color: #c4a8dc; }
+    #setup-status { border-top: solid #6a438b; color: #e7d6f7; }
+    ScrollBar { background: #1a1025; color: #a76add; }
     """
     def __init__(self):
         super().__init__()
