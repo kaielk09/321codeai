@@ -442,7 +442,7 @@ class SetupScreen(ModalScreen[bool]):
             yield Static("321 CODE  /  KONFIGURACJA", id="setup-title")
             yield Static("Wybierz lokalny plik GGUF albo pobierz go z Hugging Face. Silnik lokalny skonfiguruje się automatycznie.", id="setup-subtitle")
             with TabbedContent(initial="local-tab"):
-                with TabPane("1 • Local file", id="local-tab"):
+                with TabPane("1 • Plik lokalny", id="local-tab"):
                     yield Label("Ścieżka do pliku modelu .gguf", classes="field-label")
                     yield Input(placeholder=r"C:\Models\model.gguf", id="local-model")
                     yield Static("321 Code sam pobierze i skonfiguruje lokalny silnik llama.cpp. Nie musisz instalować ani uruchamiać osobnego programu.", classes="hint")
@@ -450,11 +450,11 @@ class SetupScreen(ModalScreen[bool]):
                 with TabPane("2 • API", id="api-tab"):
                     yield Label("Nazwa połączenia", classes="field-label")
                     yield Input(placeholder="Moje API", id="api-name")
-                    yield Label("API Base URL (np. https://.../v1)", classes="field-label")
+                    yield Label("Adres bazowy API (np. https://.../v1)", classes="field-label")
                     yield Input(placeholder="https://api.example.com/v1", id="api-url")
                     yield Label("Nazwa modelu", classes="field-label")
-                    yield Input(placeholder="model-name", id="api-model")
-                    yield Label("API Key (opcjonalnie)", classes="field-label")
+                    yield Input(placeholder="nazwa-modelu", id="api-model")
+                    yield Label("Klucz API (opcjonalnie)", classes="field-label")
                     yield Input(placeholder="Wklej klucz API", password=True, id="api-key")
                     yield Button("TESTUJ API I POŁĄCZ", id="test-api", variant="primary")
                 with TabPane("3 • Hugging Face", id="hf-tab"):
@@ -462,8 +462,8 @@ class SetupScreen(ModalScreen[bool]):
                     yield Input(placeholder="https://huggingface.co/owner/model", id="hf-link")
                     yield Label("Nazwa pliku GGUF (jeśli repo ma kilka)", classes="field-label")
                     yield Input(placeholder="model-Q4_K_M.gguf", id="hf-file")
-                    yield Label("Token HF (tylko jeśli model jest gated)", classes="field-label")
-                    yield Input(placeholder="HF token", password=True, id="hf-token")
+                    yield Label("Token Hugging Face (tylko dla modeli z ograniczonym dostępem)", classes="field-label")
+                    yield Input(placeholder="Token Hugging Face", password=True, id="hf-token")
                     yield Static("Po pobraniu GGUF 321 Code sam przygotuje lokalny silnik. Pobranie modelu może potrwać zależnie od jego rozmiaru.", classes="hint")
                     yield Button("POBIERZ, TESTUJ I POŁĄCZ", id="test-hf", variant="primary")
             yield Static("Status: wybierz źródło modelu AI.", id="setup-status")
@@ -656,7 +656,7 @@ class MainScreen(Screen):
                                 yield Button("Testuj aktywny model", id="check-active")
                         with Vertical(id="api-view"):
                             yield Static("POŁĄCZENIE API", classes="hero")
-                            yield Static("Ustaw aktywne połączenie OpenAI-compatible. Klucz jest przechowywany lokalnie.", classes="hint")
+                            yield Static("Skonfiguruj zgodne z OpenAI API. Klucz jest przechowywany lokalnie na tym komputerze.", classes="hint")
                             yield Label("Nazwa połączenia")
                             yield Input(value=self.config.get("connection_name", "Custom API"), id="manage-api-name")
                             yield Label("Adres bazowy (Base URL)")
