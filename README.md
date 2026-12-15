@@ -36,15 +36,15 @@ Useful commands:
 
 Local GGUF inference runs on your computer through the llama.cpp runtime that 321 Code manages for you. On first local setup, it downloads the Windows x64 CPU runtime from the official llama.cpp GitHub releases and stores it under `%LOCALAPPDATA%\\321Code\\runtime`. You do not need to install, configure, or open a separate model-hosting app. The model itself also runs locally; inference does not send prompts to a cloud AI service. Internet is needed only to download the runtime or a model from Hugging Face. The optional API connection is separate and is used only if you deliberately configure it.
 
-The local server receives up to 180 seconds to start and the first generation test receives up to 30 seconds. Large GGUF files can still require more time or more memory than the computer has available. Hugging Face metadata checks and downloads can take longer depending on network speed and model size.
+The local server receives up to 180 seconds to start and a model response test receives up to 90 seconds. Optional API connection tests use a 15-second timeout. Large GGUF files can still require more time or more memory than the computer has available. Hugging Face metadata checks and downloads can take longer depending on network speed and model size.
 
 ## Workspace
 
 The TUI includes:
 
-- Chat with file and folder attachments.
+- Chat with file and folder attachments, with local conversation history.
 - Project-aware coding agent that proposes complete file changes and waits for approval before writing.
-- Code editor.
+- Project-scoped code editor with atomic saves.
 - Project folder browser.
 - GGUF model library.
 - API connection settings and test.
