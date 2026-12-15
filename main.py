@@ -543,7 +543,8 @@ class SetupScreen(ModalScreen[bool]):
     .hint { color: #9486a3; }
     Input { border: round #49345f; background: #171020; }
     Button { margin-top: 1; }
-    #browse-local-model { width: 9; min-width: 9; height: 3; margin: 0 0 0 1; color: #ffffff; background: #7138ad; border: round #bd8bf0; text-style: bold; }
+    #local-model { width: 1fr; min-width: 10; }
+    #browse-local-model { width: 9; min-width: 9; height: 3; margin: 0; padding: 0; color: #ffffff; background: #7138ad; border: round #bd8bf0; text-style: bold; }
     #setup-status { height: 3; color: #d7c2ef; padding: 1; }
     TabbedContent { height: 1fr; }
     TabPane { padding: 1; }
@@ -1515,7 +1516,8 @@ class MainApp(App):
     }
     Button.-primary:hover { background: #9655dc; }
     Button:disabled { color: #766b82; background: #171020; }
-    #browse-code-file, #browse-gguf { width: 9; min-width: 9; height: 3; margin: 0 0 0 1; color: #ffffff; background: #7138ad; border: round #bd8bf0; text-style: bold; }
+    #code-open-path, #model-path { width: 1fr; min-width: 10; }
+    #browse-code-file, #browse-gguf { width: 9; min-width: 9; height: 3; margin: 0; padding: 0; color: #ffffff; background: #7138ad; border: round #bd8bf0; text-style: bold; }
     RichLog {
         color: #eee7fa;
         border: round #56317a;
