@@ -493,6 +493,10 @@ class SetupScreen(ModalScreen[bool]):
                 "source": "local", "model": "local-model", "base_url": "http://127.0.0.1:8080/v1",
                 "api_key": "", "model_path": model, "llama_server": str(ensure_llama_runtime()), "connection_ok": True
             })
+            models = read_json(MODELS_FILE, [])
+            if not any(item.get("path") == model for item in models):
+                models.append({"name": Path(model).stem, "path": model, "source": "local"})
+                write_json(MODELS_FILE, models)
             write_json(CONFIG_FILE, self.config)
             self.status("Model działa i wygenerował odpowiedź testową. " + answer[:100].replace("\n", " "), True)
             self.dismiss(True)
@@ -563,8 +567,8 @@ class ConfirmScreen(ModalScreen[bool]):
         with Vertical(id="confirm-box"):
             yield Static(self.message)
             with Horizontal():
-                yield Button("Cancel", id="no")
-                yield Button("Confirm", id="yes", variant="primary")
+                yield Button("Anuluj", id="no")
+                yield Button("Zatwierdź", id="yes", variant="primary")
 
     def on_button_pressed(self, event: Button.Pressed):
         self.dismiss(event.button.id == "yes")
@@ -606,7 +610,7 @@ class MainScreen(Screen):
                                 yield Static("Witaj w 321 Code", classes="hero")
                                 yield Static("Twoje środowisko programistyczne  •  " + self.config.get("model", "Brak modelu"), id="chat-model")
                                 yield RichLog(id="chat-log", wrap=True, markup=True, highlight=True)
-                                yield Static("No attachments", id="attachment-list")
+                                yield Static("Brak załączników", id="attachment-list")
                                 with Horizontal(id="chat-actions"):
                                     yield Button("＋ Dodaj pliki", id="attach-files")
                                     yield Button("＋ Dodaj folder", id="attach-folder")
@@ -634,19 +638,19 @@ class MainScreen(Screen):
                                 yield Input(placeholder="Nowa nazwa pliku (np. main.py)", id="code-filename")
                             yield TextArea("# Otwórz plik projektu lub wklej kod", id="code-editor", language="python")
                             yield Button("Zapisz w projekcie", id="save-code", variant="primary")
-                            yield Static("Review code before running it.", classes="hint")
+                            yield Static("Przejrzyj kod przed jego uruchomieniem.", classes="hint")
                         with Vertical(id="projects-view"):
                             yield Static("PROJEKTY", classes="hero")
-                            yield Input(value=self.config.get("project_dir", ""), placeholder="Project folder path", id="project-path")
+                            yield Input(value=self.config.get("project_dir", ""), placeholder="Ścieżka do folderu projektu", id="project-path")
                             with Horizontal():
                                 yield Button("Wybierz folder", id="choose-project", variant="primary")
                                 yield Button("Odśwież pliki", id="refresh-project")
                             yield RichLog(id="project-files", wrap=True, markup=True)
                         with Vertical(id="models-view"):
                             yield Static("BIBLIOTEKA MODELI", classes="hero")
-                            yield Static("GGUF models registered on this device")
+                            yield Static("Modele GGUF zapisane na tym urządzeniu")
                             yield RichLog(id="model-list", wrap=True, markup=True)
-                            yield Input(placeholder="Path to .gguf file", id="model-path")
+                            yield Input(placeholder="Ścieżka do pliku .gguf", id="model-path")
                             with Horizontal():
                                 yield Button("Dodaj GGUF", id="import-gguf", variant="primary")
                                 yield Button("Testuj aktywny model", id="check-active")
@@ -655,11 +659,11 @@ class MainScreen(Screen):
                             yield Static("Ustaw aktywne połączenie OpenAI-compatible. Klucz jest przechowywany lokalnie.", classes="hint")
                             yield Label("Nazwa połączenia")
                             yield Input(value=self.config.get("connection_name", "Custom API"), id="manage-api-name")
-                            yield Label("Base URL")
+                            yield Label("Adres bazowy (Base URL)")
                             yield Input(value=self.config.get("base_url", ""), id="manage-api-url")
                             yield Label("Model")
                             yield Input(value=self.config.get("model", ""), id="manage-api-model")
-                            yield Label("API Key")
+                            yield Label("Klucz API")
                             yield Input(value=self.config.get("api_key", ""), password=True, id="manage-api-key")
                             with Horizontal():
                                 yield Button("Test połączenia (15 s)", id="manage-api-test", variant="primary")
@@ -667,21 +671,21 @@ class MainScreen(Screen):
                             yield Static("Test wysyła krótkie zapytanie do modelu. Jeśli przekroczy 15 sekund, sprawdź adres, nazwę modelu i dostępność usługi.", classes="hint")
                         with Vertical(id="terminal-view"):
                             yield Static("TERMINAL", classes="hero")
-                            yield Static("Only a small allowlist of inspection commands is enabled in this first TUI build.")
+                            yield Static("Dostępna jest ograniczona lista bezpiecznych komend diagnostycznych.")
                             yield Input(placeholder="git status / git log -5 --oneline / python --version / dir", id="terminal-command")
                             yield Button("Uruchom dozwoloną komendę", id="run-command", variant="primary")
                             yield RichLog(id="terminal-output", wrap=True, markup=False)
                         with Vertical(id="settings-view"):
                             yield Static("USTAWIENIA", classes="hero")
-                            yield Label("Maximum files per task")
+                            yield Label("Maksymalna liczba plików na zadanie")
                             yield Input(value=str(self.config.get("max_files", 20)), id="max-files")
-                            yield Label("Maximum actions per task")
+                            yield Label("Maksymalna liczba akcji na zadanie")
                             yield Input(value=str(self.config.get("max_actions", 50)), id="max-actions")
                             yield Button("Wymagaj zatwierdzania: TAK", id="toggle-approval")
                             yield Button("Zapisz ustawienia", id="save-settings", variant="primary")
                         with Vertical(id="history-view"):
                             yield Static("HISTORIA CZATÓW", classes="hero")
-                            yield Static("Local conversation history. The latest 80 messages are saved on this computer.")
+                            yield Static("Historia jest zapisywana lokalnie. Zachowywanych jest maksymalnie 80 ostatnich wiadomości.")
                             yield RichLog(id="history-log", wrap=True, markup=True)
 
     async def on_input_submitted(self, event: Input.Submitted) -> None:
@@ -696,7 +700,7 @@ class MainScreen(Screen):
         chat_log = self.query_one("#chat-log", RichLog)
         history_log = self.query_one("#history-log", RichLog)
         if self.messages:
-            chat_log.write("[bold #c9a5f1]321 Code AI[/]  Previous local conversation restored.")
+            chat_log.write("[bold #c9a5f1]321 Code AI[/]  Przywrócono poprzednią rozmowę.")
             for item in self.messages:
                 role = item["role"]
                 title = "YOU" if role == "user" else "321 CODE AI"
@@ -704,15 +708,15 @@ class MainScreen(Screen):
                 chat_log.write(f"\n[bold {color}]{title}[/]\n{item['content']}")
                 history_log.write(f"[bold {color}]{title}[/]\n{item['content'][:1200]}")
         else:
-            chat_log.write("[bold #c9a5f1]321 Code AI[/]  Connected. What are we building?")
-            history_log.write("No saved conversation yet.")
+            chat_log.write("[bold #c9a5f1]321 Code AI[/]  Połączenie gotowe. Co tworzymy?")
+            history_log.write("Brak zapisanej rozmowy.")
 
     def refresh_models(self):
         log = self.query_one("#model-list", RichLog)
         log.clear()
         models = read_json(MODELS_FILE, [])
         if not models:
-            log.write("No imported GGUF models yet.")
+            log.write("Nie dodano jeszcze żadnych modeli GGUF.")
         for item in models:
             active = "  [green]ACTIVE[/]" if item.get("path") == self.config.get("model_path") else ""
             log.write(f"[#d3b3f5]{item.get('name','GGUF')}[/]{active}\n{item.get('path','')}")
@@ -722,7 +726,7 @@ class MainScreen(Screen):
         log.clear()
         path = Path(self.query_one("#project-path", Input).value.strip())
         if not path.is_dir():
-            log.write("Choose a valid project folder to list files.")
+            log.write("Wybierz prawidłowy folder projektu, aby wyświetlić pliki.")
             return
         ignored = {".git", ".venv", "venv", "__pycache__", "node_modules", "dist", "build"}
         shown = 0
@@ -835,7 +839,7 @@ class MainScreen(Screen):
             root.destroy()
             return list(paths)
         except Exception as exc:
-            self.notify(f"File picker error: {exc}", severity="error")
+            self.notify(f"Błąd wyboru plików: {exc}", severity="error")
             return []
 
     def tk_folder(self):
@@ -849,7 +853,7 @@ class MainScreen(Screen):
             root.destroy()
             return folder
         except Exception as exc:
-            self.notify(f"Folder picker error: {exc}", severity="error")
+            self.notify(f"Błąd wyboru folderu: {exc}", severity="error")
             return ""
 
     def update_attachments(self):
@@ -869,7 +873,7 @@ class MainScreen(Screen):
             self.notify("Najpierw skonfiguruj model lub API w ustawieniach połączenia.", severity="error")
             return
         log = self.query_one("#chat-log", RichLog)
-        log.write(f"\n[bold #d8b8ff]YOU[/]\n{prompt}")
+        log.write(f"\n[bold #d8b8ff]TY[/]\n{prompt}")
         if self.attachments:
             attachment_text = []
             for item in self.attachments:
@@ -893,7 +897,7 @@ class MainScreen(Screen):
         save_chat_history(self.messages)
         prompt_input.value = ""
         self.query_one("#send-chat", Button).disabled = True
-        log.write("[#ad8bea]321 Code is thinking…[/]")
+        log.write("[#ad8bea]321 Code analizuje…[/]")
         try:
             system_prompt = (
                 "You are 321 Code AI, a programming assistant created by 321 Code Team. "
@@ -918,7 +922,7 @@ class MainScreen(Screen):
             self.attachments.clear()
             self.update_attachments()
         except Exception as exc:
-            log.write(f"[bold red]Connection error:[/] {exc}")
+            log.write(f"[bold red]Błąd połączenia:[/] {exc}")
         finally:
             self.query_one("#send-chat", Button).disabled = False
 
@@ -930,7 +934,7 @@ class MainScreen(Screen):
             self.notify("Opisz zadanie dla agenta.", severity="warning")
             return
         if not root_text or not Path(root_text).is_dir():
-            self.notify("Najpierw wybierz folder projektu w zakładce Projects.", severity="warning")
+            self.notify("Najpierw wybierz folder projektu w zakładce Projekty.", severity="warning")
             return
         root = Path(root_text).resolve()
         context = collect_folder_sources(
@@ -1020,14 +1024,14 @@ class MainScreen(Screen):
             return
         file = Path(path)
         if not file.is_file() or file.suffix.lower() != ".gguf":
-            self.notify("Choose an existing .gguf file.", severity="error")
+            self.notify("Wybierz istniejący plik .gguf.", severity="error")
             return
         models = read_json(MODELS_FILE, [])
         if not any(item.get("path") == str(file) for item in models):
             models.append({"name": file.stem, "path": str(file), "source": "local"})
             write_json(MODELS_FILE, models)
         self.refresh_models()
-        self.notify("GGUF added to the local model library. Use First-time setup to activate it.")
+        self.notify("Dodano GGUF do biblioteki modeli. Aby go aktywować, otwórz konfigurację początkową.")
 
     def save_managed_api(self):
         self.config["connection_name"] = self.query_one("#manage-api-name", Input).value.strip() or "Custom API"
@@ -1044,7 +1048,7 @@ class MainScreen(Screen):
         model = self.query_one("#manage-api-model", Input).value.strip()
         key = self.query_one("#manage-api-key", Input).value.strip()
         if not url or not model:
-            self.notify("Enter Base URL and model name.", severity="warning")
+            self.notify("Wpisz adres bazowy API i nazwę modelu.", severity="warning")
             return
         try:
             await asyncio.to_thread(check_api, url, model, key)
@@ -1059,14 +1063,14 @@ class MainScreen(Screen):
         except Exception as exc:
             self.config["connection_ok"] = False
             write_json(CONFIG_FILE, self.config)
-            self.notify("API test failed: " + str(exc), severity="error")
+            self.notify("Test API nie powiódł się: " + str(exc), severity="error")
 
     async def check_active(self):
         try:
             await asyncio.to_thread(check_api, self.config["base_url"], self.config["model"], self.config.get("api_key", ""))
             self.notify("Aktywny model poprawnie generuje odpowiedzi.", severity="information")
         except Exception as exc:
-            self.notify("Model check failed: " + str(exc), severity="error")
+            self.notify("Test modelu nie powiódł się: " + str(exc), severity="error")
 
     async def run_command(self):
         command = self.query_one("#terminal-command", Input).value.strip()
@@ -1077,7 +1081,7 @@ class MainScreen(Screen):
             "py --version": ["py", "--version"],
         }
         if command not in allowed and command != "dir":
-            self.notify("Command blocked. Only listed inspection commands are allowed.", severity="warning")
+            self.notify("Komenda zablokowana. Dozwolone są tylko komendy z listy diagnostycznej.", severity="warning")
             return
         folder = self.config.get("project_dir") or str(Path.home())
         if not await self.app.push_screen_wait(ConfirmScreen(f"Run command in {folder}?\n\n{command}")):
@@ -1120,7 +1124,7 @@ class MainScreen(Screen):
             self.query_one("#code-open-path", Input).value = str(target)
             self.config["current_code_file"] = str(target)
             write_json(CONFIG_FILE, self.config)
-            self.notify("Opened " + target.name)
+            self.notify("Otwarto plik: " + target.name)
         except (OSError, UnicodeError) as exc:
             self.notify("Nie można otworzyć pliku tekstowego: " + str(exc), severity="error")
 
