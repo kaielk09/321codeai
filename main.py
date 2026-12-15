@@ -265,24 +265,33 @@ def ensure_llama_runtime() -> Path:
         return cached[0]
     runtime_root.mkdir(parents=True, exist_ok=True)
     request = urllib.request.Request(
-        "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest",
+        "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=20",
         headers={"Accept": "application/vnd.github+json", "User-Agent": "321-Code-Local-Runtime"}
     )
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
-            release = json.loads(response.read().decode("utf-8"))
+            releases = json.loads(response.read().decode("utf-8"))
     except Exception as exc:
         raise RuntimeError("Nie można pobrać listy oficjalnych wydań llama.cpp: " + str(exc))
-    candidates = [
-        item for item in release.get("assets", [])
-        if "win" in item.get("name", "").lower()
-        and "cpu" in item.get("name", "").lower()
-        and "x64" in item.get("name", "").lower()
-        and item.get("name", "").lower().endswith(".zip")
-    ]
-    if not candidates:
-        raise RuntimeError("W najnowszym wydaniu nie znaleziono archiwum Windows x64 CPU.")
-    asset = candidates[0]
+    if not isinstance(releases, list):
+        raise RuntimeError("GitHub nie zwrócił prawidłowej listy wydań llama.cpp.")
+    # GitHub's /releases/latest excludes prereleases; current Windows binaries
+    # are often attached to the newest prerelease instead.
+    asset = None
+    for release in releases:
+        assets = release.get("assets", []) if isinstance(release, dict) else []
+        candidates = [
+            item for item in assets
+            if "win" in item.get("name", "").lower()
+            and "cpu" in item.get("name", "").lower()
+            and "x64" in item.get("name", "").lower()
+            and item.get("name", "").lower().endswith(".zip")
+        ]
+        if candidates:
+            asset = candidates[0]
+            break
+    if asset is None:
+        raise RuntimeError("Nie znaleziono archiwum llama.cpp dla Windows x64 CPU w 20 ostatnich wydaniach.")
     asset_url = asset.get("browser_download_url", "")
     if not asset_url.startswith("https://github.com/ggml-org/llama.cpp/releases/download/"):
         raise RuntimeError("Adres pobierania silnika nie przeszedł kontroli źródła.")
