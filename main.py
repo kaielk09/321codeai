@@ -1273,7 +1273,7 @@ class MainScreen(Screen):
             self.notify("Folder projektu nie jest już dostępny.", severity="error")
             return
         names = "\\n".join(item["path"] for item in self.pending_agent_changes)
-        if not await self.app.push_screen_wait(ConfirmScreen(
+        if not await self.confirm_action(ConfirmScreen(
             "Zastosować propozycję agenta?\\n\\n" + names +
             "\\n\\nIstniejące pliki zostaną skopiowane do .321code-backups."
         )):
@@ -1361,7 +1361,7 @@ class MainScreen(Screen):
             self.notify("Komenda zablokowana. Dozwolone są tylko komendy z listy diagnostycznej.", severity="warning")
             return
         folder = self.config.get("project_dir") or str(Path.home())
-        if not await self.app.push_screen_wait(ConfirmScreen(f"Uruchomić komendę w folderze {folder}?\n\n{command}")):
+        if not await self.confirm_action(ConfirmScreen(f"Uruchomić komendę w folderze {folder}?\n\n{command}")):
             return
         try:
             if command == "dir":
@@ -1419,7 +1419,7 @@ class MainScreen(Screen):
             if target.is_symlink() or not target.resolve().is_relative_to(root):
                 self.notify("Edytor może zapisywać tylko pliki wewnątrz wybranego projektu.", severity="error")
                 return
-            if not await self.app.push_screen_wait(ConfirmScreen(f"Nadpisać plik {target.name}?")):
+            if not await self.confirm_action(ConfirmScreen(f"Nadpisać plik {target.name}?")):
                 return
         else:
             if not folder or not Path(folder).is_dir():
