@@ -85,5 +85,27 @@ class CoreHelpersTests(unittest.TestCase):
             main.parse_hf_link("https://example.com/model")
 
 
+    def test_project_language_detection_supports_multiple_ecosystems(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "main.py").write_text("print('ok')", encoding="utf-8")
+            (root / "src").mkdir()
+            (root / "src" / "App.tsx").write_text("export default 1", encoding="utf-8")
+            (root / "src" / "mod.rs").write_text("fn main() {}", encoding="utf-8")
+            (root / "src" / "script.lua").write_text("print('hello')", encoding="utf-8")
+            result = main.detect_project_languages(root)
+            self.assertEqual(result["Python"], 1)
+            self.assertEqual(result["TypeScript"], 1)
+            self.assertEqual(result["Rust"], 1)
+            self.assertEqual(result["Lua"], 1)
+
+    def test_system_profile_has_generic_fields(self):
+        profile = main.detect_system_profile()
+        for key in ("os", "architecture", "python", "cpu", "logical_cores", "gpu", "toolchains"):
+            self.assertIn(key, profile)
+        self.assertGreaterEqual(profile["logical_cores"], 1)
+
+
+
 if __name__ == "__main__":
     unittest.main()
