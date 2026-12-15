@@ -827,7 +827,7 @@ class MainScreen(Screen):
             chat_log.write("[bold #c9a5f1]321 Code AI[/]  Przywrócono poprzednią rozmowę.")
             for item in self.messages:
                 role = item["role"]
-                title = "YOU" if role == "user" else "321 CODE AI"
+                title = "TY" if role == "user" else "321 CODE AI"
                 color = "#d8b8ff" if role == "user" else "#c7a2f1"
                 chat_log.write(f"\n[bold {color}]{title}[/]\n{item['content']}")
                 history_log.write(f"[bold {color}]{title}[/]\n{item['content'][:1200]}")
@@ -904,13 +904,13 @@ class MainScreen(Screen):
             self.attachments.clear()
             self.update_attachments()
         elif action == "clear-chat":
-            if await self.app.push_screen_wait(ConfirmScreen("Start a new chat? The saved history file will be cleared.")):
+            if await self.app.push_screen_wait(ConfirmScreen("Rozpocząć nową rozmowę? Zapisana historia zostanie wyczyszczona.")):
                 self.messages.clear()
                 save_chat_history(self.messages)
                 self.query_one("#chat-log", RichLog).clear()
                 self.query_one("#history-log", RichLog).clear()
                 self.query_one("#chat-log", RichLog).write("[bold #c9a5f1]321 Code AI[/]  New conversation started.")
-                self.query_one("#history-log", RichLog).write("New conversation.")
+                self.query_one("#history-log", RichLog).write("Nowa rozmowa.")
         elif action == "send-chat":
             await self.send_chat()
         elif action == "run-agent":
@@ -1215,11 +1215,11 @@ class MainScreen(Screen):
             self.notify("Komenda zablokowana. Dozwolone są tylko komendy z listy diagnostycznej.", severity="warning")
             return
         folder = self.config.get("project_dir") or str(Path.home())
-        if not await self.app.push_screen_wait(ConfirmScreen(f"Run command in {folder}?\n\n{command}")):
+        if not await self.app.push_screen_wait(ConfirmScreen(f"Uruchomić komendę w folderze {folder}?\n\n{command}")):
             return
         try:
             if command == "dir":
-                output = "\n".join(sorted(os.listdir(folder))) or "(empty folder)"
+                output = "\n".join(sorted(os.listdir(folder))) or "(pusty folder)"
             else:
                 result = await asyncio.to_thread(
                     subprocess.run, allowed[command], cwd=folder, shell=False,
@@ -1230,7 +1230,7 @@ class MainScreen(Screen):
                     output += f"\n[exit code: {result.returncode}]"
             self.query_one("#terminal-output", RichLog).write(f"> {command}\n{output or '(no output)'}")
         except Exception as exc:
-            self.query_one("#terminal-output", RichLog).write(f"Command error: {exc}")
+            self.query_one("#terminal-output", RichLog).write(f"Błąd komendy: {exc}")
 
     def load_code(self):
         raw = self.query_one("#code-open-path", Input).value.strip()
@@ -1310,10 +1310,10 @@ class MainScreen(Screen):
             self.config["max_files"] = max(1, min(500, int(self.query_one("#max-files", Input).value)))
             self.config["max_actions"] = max(1, min(1000, int(self.query_one("#max-actions", Input).value)))
         except ValueError:
-            self.notify("Limits must be whole numbers.", severity="error")
+            self.notify("Limity muszą być liczbami całkowitymi.", severity="error")
             return
         write_json(CONFIG_FILE, self.config)
-        self.notify("Settings saved locally.")
+        self.notify("Ustawienia zapisano lokalnie.")
 
     async def on_unmount(self):
         process = getattr(self.app, "local_process", None)
@@ -1325,85 +1325,150 @@ class MainApp(App):
     TITLE = "321 Code"
     SUB_TITLE = "Uniwersalne środowisko programistyczne AI • CMD"
     CSS = """
-    Screen { background: #08050f; color: #eee7fa; }
-    #shell { height: 1fr; padding: 1; background: #08050f; }
-    #brandbar {
-        height: 3; background: #120b1d; border: round #56317a;
-        padding: 0 2; content-align: left middle; margin-bottom: 1;
+    Screen {
+        background: #07050d;
+        color: #eee8f7;
     }
-    #brandbar Static { width: 1fr; content-align: left middle; }
-    #connection-status { width: auto; content-align: right middle; color: #a8f0c5; }
+    #shell {
+        height: 1fr;
+        padding: 1;
+        background: #07050d;
+    }
+    #brandbar {
+        height: 3;
+        background: #130b20;
+        border: round #70449a;
+        padding: 0 2;
+        margin-bottom: 1;
+    }
+    #brandbar Static {
+        width: 1fr;
+        content-align: left middle;
+    }
+    #connection-status {
+        width: auto;
+        content-align: right middle;
+        color: #a9edc8;
+        text-style: bold;
+    }
     #workspace-layout { height: 1fr; }
     #sidebar {
-        width: 23; min-width: 20; background: #100a18;
-        border: round #38234e; padding: 1;
+        width: 23;
+        min-width: 20;
+        background: #100a18;
+        border: round #49305f;
+        padding: 1;
     }
     .side-label {
-        height: 2; color: #9c7abb; text-style: bold;
-        padding: 1 1 0 1; margin-top: 1;
+        height: 2;
+        color: #a985ca;
+        text-style: bold;
+        padding: 1 1 0 1;
+        margin-top: 1;
     }
     Button.nav-button {
-        width: 100%; height: 3; min-height: 3; border: none;
-        background: #100a18; color: #c9b8da;
-        content-align: left middle; padding: 0 1;
+        width: 100%;
+        height: 3;
+        min-height: 3;
+        border: none;
+        background: #100a18;
+        color: #cbbbdc;
+        content-align: left middle;
+        padding: 0 1;
     }
-    Button.nav-button:hover { background: #261536; color: #ffffff; }
+    Button.nav-button:hover {
+        background: #2a193b;
+        color: #ffffff;
+    }
     Button.nav-button.active {
-        background: #51277b; color: #ffffff; text-style: bold;
+        background: #63358d;
+        color: #ffffff;
+        text-style: bold;
     }
     #side-footer {
-        dock: bottom; height: 2; color: #775c91;
+        dock: bottom;
+        height: 2;
+        color: #8c70a6;
         content-align: center middle;
+        text-style: bold;
     }
-    #content-area { width: 1fr; height: 1fr; padding-left: 1; }
+    #content-area {
+        width: 1fr;
+        height: 1fr;
+        padding-left: 1;
+    }
     #workspace { height: 1fr; }
-    ContentSwitcher { background: #100a19; }
+    ContentSwitcher { background: #0e0915; }
     ContentSwitcher > Vertical {
-        height: 1fr; padding: 1 2; border: round #38234e;
-        background: #100a19;
+        height: 1fr;
+        padding: 1 2;
+        border: round #49305f;
+        background: #0e0915;
     }
     .hero {
-        color: #e7c9ff; text-style: bold; padding: 1 0;
-        border-bottom: solid #38234e; margin-bottom: 1;
+        color: #eddaff;
+        text-style: bold;
+        padding: 1 0;
+        border-bottom: solid #49305f;
+        margin-bottom: 1;
     }
-    .subhero { color: #c0a3dd; padding-bottom: 1; }
-    .hint { color: #a992bd; padding-top: 1; }
+    .subhero { color: #c4a6df; padding-bottom: 1; }
+    .hint { color: #a995bb; padding-top: 1; }
     #chat-layout { height: 1fr; }
-    #chat-model { color: #c5a1f0; padding: 0 0 1 0; }
+    #chat-model { color: #c9a7ef; padding: 0 0 1 0; }
     #chat-log {
-        height: 1fr; border: round #63358b;
-        background: #0b0711; padding: 1 2;
+        height: 1fr;
+        border: round #70449a;
+        background: #090710;
+        padding: 1 2;
     }
-    #attachment-list { height: 2; color: #d5b5f5; }
+    #attachment-list {
+        height: 2;
+        color: #d7b8f5;
+        padding: 0 1;
+    }
     #chat-actions { height: 3; }
     #chat-input-row { height: 3; }
     #chat-input { width: 1fr; }
     #send-chat { width: 16; }
     Input {
-        color: #f3eaff; border: round #60407d;
-        background: #171020; padding: 0 1;
+        color: #f3eaff;
+        border: round #634582;
+        background: #171020;
+        padding: 0 1;
     }
-    Input:focus { border: round #c18cff; background: #211330; }
+    Input:focus {
+        border: round #c18cff;
+        background: #211330;
+    }
     TextArea {
-        color: #f3eaff; height: 1fr; border: round #60407d;
-        background: #0e0916;
+        color: #f3eaff;
+        height: 1fr;
+        border: round #634582;
+        background: #0b0811;
     }
     TextArea:focus { border: round #c18cff; }
     Button {
-        background: #241532; border: round #68418c;
-        color: #e9dcf7; min-width: 12;
+        background: #241532;
+        border: round #68418c;
+        color: #e9dcf7;
+        min-width: 12;
     }
     Button:hover { background: #563078; color: #ffffff; }
     Button:focus { border: round #d1a5ff; }
     Button.-primary {
-        background: #7138ad; border: round #bd8bf0;
-        color: #ffffff; text-style: bold;
+        background: #7138ad;
+        border: round #bd8bf0;
+        color: #ffffff;
+        text-style: bold;
     }
     Button.-primary:hover { background: #9655dc; }
     Button:disabled { color: #766b82; background: #171020; }
     RichLog {
-        color: #eee7fa; border: round #56317a;
-        background: #0b0711; padding: 1;
+        color: #eee7fa;
+        border: round #56317a;
+        background: #090710;
+        padding: 1;
     }
     Label { color: #d9b8ff; padding-top: 1; }
     Static { color: #e5d8f3; }
@@ -1412,24 +1477,50 @@ class MainApp(App):
     #agent-log { height: 1fr; }
     #agent-task { margin-bottom: 1; }
     #setup-card {
-        width: 92%; max-width: 104; height: 90%;
-        border: round #7544a8; background: #100b18; padding: 1 2;
+        width: 92%;
+        max-width: 104;
+        height: 90%;
+        border: round #8755b5;
+        background: #100b18;
+        padding: 1 2;
     }
     #setup-title {
-        color: #e4caff; text-style: bold; text-align: center; padding: 1;
+        color: #f0dcff;
+        text-style: bold;
+        text-align: center;
+        padding: 1;
     }
-    #setup-subtitle { color: #a99ab9; text-align: center; padding-bottom: 1; }
-    .field-label { color: #c9a8ef; padding-top: 1; }
-    TabbedContent { height: 1fr; border: round #7540a8; background: #100a19; }
+    #setup-subtitle {
+        color: #b7a3c9;
+        text-align: center;
+        padding-bottom: 1;
+    }
+    .field-label { color: #d1b0f0; padding-top: 1; }
+    TabbedContent {
+        height: 1fr;
+        border: round #7540a8;
+        background: #100a19;
+    }
     Tab { background: #21132f; color: #d3bce9; border: none; }
     Tab:hover { background: #39204f; color: #ffffff; }
-    Tab.-active { background: #7c3fc2; color: #ffffff; text-style: bold; }
+    Tab.-active {
+        background: #7c3fc2;
+        color: #ffffff;
+        text-style: bold;
+    }
     TabPane { padding: 1 2; background: #100a19; }
-    #setup-status { height: 3; color: #d7c2ef; padding: 1; }
+    #setup-status {
+        height: 3;
+        color: #e1cff2;
+        padding: 1;
+        border-top: solid #49305f;
+    }
     ConfirmScreen { align: center middle; background: #08060dcc; }
     #confirm-box {
-        width: 64; border: round #7544a8;
-        background: #100b18; padding: 2;
+        width: 64;
+        border: round #8755b5;
+        background: #100b18;
+        padding: 2;
     }
     """
     def __init__(self):
@@ -1460,7 +1551,7 @@ class MainApp(App):
                 )
             return True
         except Exception as exc:
-            self.notify("Saved AI connection failed: " + str(exc), severity="warning")
+            self.notify("Nie udało się połączyć z zapisanym modelem: " + str(exc), severity="warning")
             self.config["connection_ok"] = False
             return False
 
@@ -1476,13 +1567,13 @@ class MainApp(App):
 
 def main():
     parser = argparse.ArgumentParser(prog="321", description="321 Code — uniwersalne środowisko AI w terminalu CMD")
-    parser.add_argument("command", nargs="?", help="use CODE to launch the workspace")
+    parser.add_argument("command", nargs="?", help="wpisz CODE, aby uruchomić środowisko")
     parser.add_argument("--version", action="version", version="321 Code 1.0.0")
-    parser.add_argument("--reset-setup", action="store_true", help="show the first-run AI setup again")
+    parser.add_argument("--reset-setup", action="store_true", help="ponownie otwórz konfigurator AI")
     parser.add_argument("--doctor", action="store_true", help="wyświetl informacje o komputerze i instalacji")
     args = parser.parse_args()
     if args.command and args.command.upper() != "CODE":
-        parser.error("the only command is CODE; run: 321 CODE")
+        parser.error("jedyną komendą jest CODE; uruchom: 321 CODE")
     APP_DIR.mkdir(parents=True, exist_ok=True)
     if args.reset_setup:
         config = read_json(CONFIG_FILE, DEFAULT_CONFIG.copy())
