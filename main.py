@@ -561,7 +561,9 @@ class SetupScreen(ModalScreen[bool]):
             with TabbedContent(initial="local-tab"):
                 with TabPane("1 • Plik lokalny", id="local-tab"):
                     yield Label("Ścieżka do pliku modelu .gguf", classes="field-label")
-                    yield Input(placeholder=r"C:\Models\model.gguf", id="local-model")
+                    with Horizontal():
+                        yield Input(placeholder=r"C:\Models\model.gguf", id="local-model")
+                        yield Button("＋", id="browse-local-model", tooltip="Wybierz plik GGUF z folderu")
                     yield Static("321 Code sam pobierze i skonfiguruje lokalny silnik llama.cpp. Nie musisz instalować ani uruchamiać osobnego programu.", classes="hint")
                     yield Button("TESTUJ MODEL I POŁĄCZ", id="test-local", variant="primary")
                 with TabPane("2 • API", id="api-tab"):
@@ -589,6 +591,10 @@ class SetupScreen(ModalScreen[bool]):
     async def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "cancel-setup":
             self.dismiss(False)
+        elif event.button.id == "browse-local-model":
+            path = self.choose_file("Wybierz model GGUF", [("Modele GGUF", "*.gguf"), ("Wszystkie pliki", "*.*")])
+            if path:
+                self.query_one("#local-model", Input).value = path
         elif event.button.id == "test-local":
             await self.run_local_test()
         elif event.button.id == "test-api":
@@ -754,7 +760,9 @@ class MainScreen(Screen):
                             yield Static(f"Limit plików: {self.config.get('max_files', 20)} • Limit akcji: {self.config.get('max_actions', 50)} • Zatwierdzanie: wymagane", classes="hint")
                         with Vertical(id="code-view"):
                             yield Static("EDYTOR KODU", classes="hero")
-                            yield Input(placeholder="Ścieżka do istniejącego pliku (opcjonalnie)", id="code-open-path")
+                            with Horizontal():
+                                yield Input(placeholder="Ścieżka do istniejącego pliku (opcjonalnie)", id="code-open-path")
+                                yield Button("＋", id="browse-code-file", tooltip="Wybierz plik z folderu")
                             with Horizontal():
                                 yield Button("Otwórz plik", id="load-code")
                                 yield Input(placeholder="Nowa nazwa pliku (np. main.py)", id="code-filename")
@@ -772,7 +780,9 @@ class MainScreen(Screen):
                             yield Static("BIBLIOTEKA MODELI", classes="hero")
                             yield Static("Modele GGUF zapisane na tym urządzeniu")
                             yield RichLog(id="model-list", wrap=True, markup=True)
-                            yield Input(placeholder="Ścieżka do pliku .gguf", id="model-path")
+                            with Horizontal():
+                                yield Input(placeholder="Ścieżka do pliku .gguf", id="model-path")
+                                yield Button("＋", id="browse-gguf", tooltip="Wybierz plik GGUF z folderu")
                             with Horizontal():
                                 yield Button("Dodaj GGUF", id="import-gguf", variant="primary")
                                 yield Button("Testuj aktywny model", id="check-active")
@@ -936,6 +946,15 @@ class MainScreen(Screen):
             await self.test_managed_api()
         elif action == "manage-api-save":
             self.save_managed_api()
+        elif action == "browse-code-file":
+            path = self.choose_file("Wybierz plik kodu", [("Pliki kodu i tekstowe", "*.py *.js *.ts *.lua *.java *.cs *.cpp *.h *.json *.html *.css *.md *.txt"), ("Wszystkie pliki", "*.*")])
+            if path:
+                self.query_one("#code-open-path", Input).value = path
+                self.load_code()
+        elif action == "browse-gguf":
+            path = self.choose_file("Wybierz model GGUF", [("Modele GGUF", "*.gguf"), ("Wszystkie pliki", "*.*")])
+            if path:
+                self.query_one("#model-path", Input).value = path
         elif action == "load-code":
             self.load_code()
         elif action == "save-code":
@@ -958,6 +977,20 @@ class MainScreen(Screen):
         if folder and folder not in self.attachments:
             self.attachments.append(folder)
             self.update_attachments()
+
+    def choose_file(self, title="Wybierz plik", filetypes=None):
+        try:
+            import tkinter as tk
+            from tkinter import filedialog
+            root = tk.Tk()
+            root.withdraw()
+            root.attributes("-topmost", True)
+            path = filedialog.askopenfilename(title=title, filetypes=filetypes or [("Wszystkie pliki", "*.*")])
+            root.destroy()
+            return path
+        except Exception as exc:
+            self.notify(f"Błąd wyboru pliku: {exc}", severity="error")
+            return ""
 
     def tk_files(self):
         try:
