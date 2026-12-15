@@ -1471,149 +1471,280 @@ class MainApp(App):
     TITLE = "321 Code"
     SUB_TITLE = "Uniwersalne środowisko programistyczne AI • CMD"
     CSS = """
-    Screen { background: #08060f; color: #eee8f7; }
-    #shell { height: 1fr; padding: 1 2; background: #08060f; }
+    Screen {
+        background: #08060e;
+        color: #eee7f8;
+    }
+    #shell {
+        height: 1fr;
+        padding: 1 1;
+        background: #08060e;
+    }
     #brandbar {
-        height: 4; border: round #8954bd; background: #171022;
-        padding: 0 2; margin-bottom: 1;
+        height: 3;
+        border: round #68428a;
+        background: #160f20;
+        padding: 0 2;
+        margin-bottom: 1;
     }
     #brandbar Static:first-child {
-        width: 1fr; color: #f3e8ff; content-align: left middle; text-style: bold;
+        width: 1fr;
+        color: #f5eaff;
+        content-align: left middle;
+        text-style: bold;
     }
     #connection-status {
-        width: 1fr; color: #b7edcc; text-style: bold; content-align: right middle;
+        width: 1fr;
+        color: #c9a5ef;
+        background: #211431;
+        border: round #50336b;
+        padding: 0 1;
+        content-align: right middle;
+        text-style: bold;
     }
     #workspace-layout { height: 1fr; }
     #sidebar {
-        width: 25; min-width: 22; border: round #54376f;
-        background: #100b18; padding: 1;
+        width: 24;
+        min-width: 20;
+        border: round #49305f;
+        background: #100b17;
+        padding: 1;
     }
-    .side-label { height: 2; color: #bd91e8; text-style: bold; padding: 1 1 0 1; margin-top: 1; }
+    .side-label {
+        height: 2;
+        color: #bd91e8;
+        text-style: bold;
+        padding: 1 1 0 1;
+        margin-top: 1;
+    }
     Button.nav-button {
-        width: 100%; height: 3; min-height: 3; border: none;
-        background: #100b18; color: #cbbbdc; content-align: left middle;
-        padding: 0 2; margin: 0;
+        width: 100%;
+        height: 3;
+        min-height: 3;
+        border: none;
+        background: #100b17;
+        color: #cbbbdc;
+        content-align: left middle;
+        padding: 0 2;
+        margin: 0 0 1 0;
     }
-    Button.nav-button:hover { background: #2b1b3d; color: #fff; }
-    Button.nav-button.active { background: #693b96; color: #fff; text-style: bold; }
-    #side-footer { dock: bottom; height: 2; color: #9878b4; content-align: center middle; text-style: bold; }
-    #content-area { width: 1fr; height: 1fr; padding-left: 1; }
+    Button.nav-button:hover {
+        background: #2b1b3d;
+        color: #ffffff;
+    }
+    Button.nav-button.active {
+        background: #593578;
+        color: #ffffff;
+        text-style: bold;
+        border-left: tall #c18cff;
+    }
+    #side-footer {
+        dock: bottom;
+        height: 2;
+        color: #8e78a3;
+        content-align: center middle;
+        border-top: solid #352443;
+    }
+    #content-area {
+        width: 1fr;
+        height: 1fr;
+        padding-left: 1;
+    }
     #workspace { height: 1fr; }
-    ContentSwitcher { background: #0c0812; }
+    ContentSwitcher { background: #090710; }
     ContentSwitcher > Vertical {
-        height: 1fr; padding: 1 2; border: round #54376f; background: #100b18;
+        height: 1fr;
+        padding: 1 2;
+        border: round #49305f;
+        background: #100b18;
     }
     .hero {
-        color: #f0ddff; text-style: bold; padding: 1 1;
-        border-bottom: solid #68458a; margin-bottom: 1;
+        height: 3;
+        color: #f0ddff;
+        text-style: bold;
+        padding: 1 1;
+        border-bottom: solid #704991;
+        margin-bottom: 1;
     }
-    .subhero { color: #d1b3eb; padding: 0 1 1 1; }
-    .hint { color: #a997bb; padding: 1 1; }
+    .subhero {
+        color: #c4a4e1;
+        padding: 0 1 1 1;
+    }
+    .hint {
+        color: #9e8daf;
+        padding: 1 1;
+    }
     #chat-layout { height: 1fr; }
-    #chat-model { height: 2; color: #c9a6ed; padding: 0 1; }
-    #chat-log { height: 1fr; border: round #8052a9; background: #090710; padding: 1 2; }
-    #attachment-list {
-        height: 2; color: #d9baf4; background: #171021;
-        border: round #4c3264; padding: 0 1;
+    #chat-model {
+        height: 2;
+        color: #c8a4e8;
+        padding: 0 1;
     }
-    #chat-actions { height: 4; }
-    #chat-input-row { height: 4; }
-    #chat-input { width: 1fr; height: 3; }
-    #send-chat { width: 18; min-width: 18; height: 3; background: #7541aa; border: round #c28df0; }
-    Input { color: #f5edff; border: round #704b8f; background: #191223; padding: 0 1; }
-    Input:focus { border: round #c18cff; background: #211431; }
-    TextArea { color: #f5edff; height: 1fr; border: round #704b8f; background: #0b0812; }
+    #chat-log {
+        height: 1fr;
+        border: round #694486;
+        background: #08060e;
+        padding: 1 2;
+        scrollbar-color: #8052a9;
+    }
+    #attachment-list {
+        height: 2;
+        color: #d7b9f1;
+        background: #171020;
+        border: round #49305f;
+        padding: 0 1;
+    }
+    #chat-actions {
+        height: 4;
+        align: left middle;
+    }
+    #chat-input-row {
+        height: 4;
+        align: left middle;
+    }
+    #chat-input {
+        width: 1fr;
+        height: 3;
+        border: round #765095;
+        background: #171020;
+    }
+    #chat-input:focus {
+        border: round #d0a5ff;
+        background: #21142f;
+    }
+    #send-chat {
+        width: 16;
+        min-width: 16;
+        height: 3;
+        background: #7541aa;
+        border: round #c18df0;
+    }
+    Input {
+        color: #f5edff;
+        border: round #604275;
+        background: #171020;
+        padding: 0 1;
+    }
+    Input:focus {
+        border: round #c18cff;
+        background: #211431;
+    }
+    TextArea {
+        color: #f5edff;
+        height: 1fr;
+        border: round #604275;
+        background: #090710;
+        padding: 1;
+    }
     TextArea:focus { border: round #c18cff; }
     Button {
-        height: 3; min-width: 12; border: round #704b8f;
-        background: #241633; color: #eee3fa; text-style: bold;
+        height: 3;
+        min-width: 12;
+        border: round #604275;
+        background: #21152e;
+        color: #eee3fa;
+        text-style: bold;
     }
-    Button:hover { background: #563078; border: round #c18cff; color: #fff; }
+    Button:hover {
+        background: #563078;
+        border: round #c18cff;
+        color: #ffffff;
+    }
     Button:focus { border: round #d1a5ff; }
-    Button.-primary { background: #7541aa; border: round #c18af2; color: #fff; text-style: bold; }
-    Button.-primary:hover { background: #9255cb; }
-    Button:disabled { color: #756982; background: #171020; border: round #352542; }
+    Button.-primary {
+        background: #70409d;
+        border: round #bd8bf0;
+        color: #ffffff;
+    }
+    Button.-primary:hover { background: #8950bd; }
+    Button:disabled {
+        color: #756982;
+        background: #171020;
+        border: round #352542;
+    }
     #code-open-path, #model-path { width: 1fr; min-width: 10; }
     #browse-code-file, #browse-gguf {
-        width: 9; min-width: 9; height: 3; margin: 0; padding: 0;
-        color: #fff; background: #7541aa; border: round #c18af2; text-style: bold;
+        width: 9;
+        min-width: 9;
+        height: 3;
+        margin: 0;
+        padding: 0;
+        color: #ffffff;
+        background: #7541aa;
+        border: round #c18af2;
+        text-style: bold;
     }
-    RichLog { color: #eee7fa; border: round #68468a; background: #090710; padding: 1 2; }
-    Label { color: #d9b8f5; padding-top: 1; text-style: bold; }
+    RichLog {
+        color: #eee7fa;
+        border: round #604075;
+        background: #090710;
+        padding: 1 2;
+    }
+    Label {
+        color: #d9b8f5;
+        padding-top: 1;
+        text-style: bold;
+    }
     Static { color: #e5d8f3; }
     ScrollBar { background: #1a1025; color: #a76add; }
-    #project-files, #model-list, #terminal-output, #history-log, #agent-log { height: 1fr; }
+    #project-files, #model-list, #terminal-output, #history-log, #agent-log {
+        height: 1fr;
+    }
     #agent-task { margin-bottom: 1; }
     #setup-card {
-        width: 92%; max-width: 104; height: 90%; border: round #a970e8;
-        background: #120b1d; padding: 1 2;
+        width: 92%;
+        max-width: 104;
+        height: 90%;
+        border: round #a970e8;
+        background: #120b1d;
+        padding: 1 2;
     }
-    #setup-title { color: #f5eaff; text-style: bold; text-align: center; padding: 1; }
-    #setup-subtitle { color: #c4a8dc; text-align: center; padding-bottom: 1; }
+    #setup-title {
+        color: #f5eaff;
+        text-style: bold;
+        text-align: center;
+        padding: 1;
+    }
+    #setup-subtitle {
+        color: #c4a8dc;
+        text-align: center;
+        padding-bottom: 1;
+    }
     .field-label { color: #d1b0f0; padding-top: 1; }
-    TabbedContent { height: 1fr; border: round #8051ac; background: #100a19; }
-    Tab { background: #21132f; color: #d3bce9; border: none; }
-    Tab:hover { background: #39204f; color: #fff; }
-    Tab.-active { background: #7540b2; color: #fff; text-style: bold; }
+    TabbedContent {
+        height: 1fr;
+        border: round #704991;
+        background: #100a19;
+    }
+    Tab { background: #1b1127; color: #d3bce9; border: none; }
+    Tab:hover { background: #39204f; color: #ffffff; }
+    Tab.-active {
+        background: #70409d;
+        color: #ffffff;
+        text-style: bold;
+    }
     TabPane { padding: 1 2; background: #100a19; }
-    #setup-status { height: 3; color: #e7d6f7; padding: 1; border-top: solid #6a438b; }
+    #setup-status {
+        height: 3;
+        color: #e7d6f7;
+        padding: 1;
+        border-top: solid #6a438b;
+    }
     ConfirmScreen { align: center middle; background: #08060de8; }
     #confirm-box {
-        width: 68; max-width: 90%; border: round #a970e8;
-        background: #120b1d; padding: 2 3;
+        width: 68;
+        max-width: 90%;
+        border: round #a970e8;
+        background: #120b1d;
+        padding: 2 3;
     }
-
-    /* Refined terminal workspace: clearer hierarchy, calmer surfaces and stronger focus. */
-    #shell { padding: 1 1; }
-    #brandbar { height: 3; border: round #8d5ac0; background: #160e22; padding: 0 2; margin-bottom: 1; }
-    #brandbar Static:first-child { color: #f5eaff; }
-    #connection-status { color: #c9a5ef; background: #211431; border: round #563775; padding: 0 2; content-align: right middle; }
-    #sidebar { width: 23; min-width: 20; padding: 1; border: round #4b3261; background: #0f0a16; }
-    .side-label { color: #bd91e8; padding: 1 1 0 1; margin-top: 1; text-style: bold; height: 2; }
-    Button.nav-button { height: 3; min-height: 3; padding: 0 2; margin: 0 0 1 0; background: #140d1d; color: #cbbbdc; border: none; }
-    Button.nav-button:hover { background: #2a1a3b; color: #ffffff; }
-    Button.nav-button.active { background: #583477; color: #ffffff; text-style: bold; border-left: tall #c18cff; }
-    #side-footer { color: #8f78a5; height: 2; content-align: center middle; border-top: solid #352443; }
-    #content-area { padding-left: 1; }
-    ContentSwitcher { background: #090710; }
-    ContentSwitcher > Vertical { padding: 1 2; border: round #49305f; background: #100b18; }
-    .hero { color: #f0ddff; text-style: bold; padding: 1 1; border-bottom: solid #704991; margin-bottom: 1; }
-    .subhero { color: #c4a4e1; padding: 0 1 1 1; }
-    .hint { color: #9e8daf; padding: 1 1; }
-    #chat-model { color: #c8a4e8; padding: 0 1; }
-    #chat-log { border: round #694486; background: #08060e; padding: 1 2; scrollbar-color: #8052a9; }
-    #attachment-list { color: #d7b9f1; background: #171020; border: round #49305f; padding: 0 1; }
-    #chat-actions { height: 4; }
-    #chat-input-row { height: 4; }
-    #chat-input { height: 3; border: round #765095; background: #171020; }
-    #chat-input:focus { border: round #d0a5ff; background: #21142f; }
-    #send-chat { width: 16; min-width: 16; height: 3; background: #7541aa; border: round #c18df0; }
-    Input { color: #f5edff; border: round #604275; background: #171020; padding: 0 1; }
-    Input:focus { border: round #c18cff; background: #211431; }
-    TextArea { color: #f5edff; border: round #604275; background: #090710; padding: 1; }
-    TextArea:focus { border: round #c18cff; }
-    Button { height: 3; min-width: 12; border: round #604275; background: #21152e; color: #eee3fa; text-style: bold; }
-    Button:hover { background: #563078; border: round #c18cff; color: #fff; }
-    Button:focus { border: round #d1a5ff; }
-    Button.-primary { background: #70409d; border: round #bd8bf0; color: #fff; }
-    Button.-primary:hover { background: #8950bd; }
-    Button:disabled { color: #756982; background: #171020; border: round #352542; }
-    RichLog { color: #eee7fa; border: round #604075; background: #090710; padding: 1 2; }
-    Label { color: #d9b8f5; padding-top: 1; text-style: bold; }
-    Static { color: #e5d8f3; }
-    ScrollBar { background: #1a1025; color: #a76add; }
-    TabbedContent { border: round #704991; background: #100a19; }
-    Tab { background: #1b1127; color: #d3bce9; border: none; }
-    Tab:hover { background: #39204f; color: #fff; }
-    Tab.-active { background: #70409d; color: #fff; text-style: bold; }
-    TabPane { padding: 1 2; background: #100a19; }
-    #setup-status { height: 3; color: #e7d6f7; padding: 1; border-top: solid #6a438b; }
     @media (max-width: 100) {
         #shell { padding: 0; }
-        #sidebar { width: 19; min-width: 17; }
+        #sidebar { width: 19; min-width: 17; padding: 0; }
         #content-area { padding-left: 0; }
         ContentSwitcher > Vertical { padding: 1; }
-        #chat-actions Button { min-width: 9; }
+        #chat-actions Button { min-width: 9; padding: 0 1; }
+        #send-chat { width: 13; min-width: 13; }
     }
     """
 
