@@ -543,7 +543,7 @@ class SetupScreen(ModalScreen[bool]):
     .hint { color: #9486a3; }
     Input { border: round #49345f; background: #171020; }
     Button { margin-top: 1; }
-    #browse-local-model { width: 5; min-width: 5; }
+    #browse-local-model { width: 9; min-width: 9; height: 3; margin: 0 0 0 1; color: #ffffff; background: #7138ad; border: round #bd8bf0; text-style: bold; }
     #setup-status { height: 3; color: #d7c2ef; padding: 1; }
     TabbedContent { height: 1fr; }
     TabPane { padding: 1; }
@@ -581,7 +581,7 @@ class SetupScreen(ModalScreen[bool]):
                     yield Label("Ścieżka do pliku modelu .gguf", classes="field-label")
                     with Horizontal():
                         yield Input(placeholder=r"C:\Models\model.gguf", id="local-model")
-                        yield Button("＋", id="browse-local-model", tooltip="Wybierz plik GGUF z folderu")
+                        yield Button("[ + ]", id="browse-local-model", tooltip="Wybierz plik GGUF z folderu")
                     yield Static("321 Code sam pobierze i skonfiguruje lokalny silnik llama.cpp. Nie musisz instalować ani uruchamiać osobnego programu.", classes="hint")
                     yield Button("TESTUJ MODEL I POŁĄCZ", id="test-local", variant="primary")
                 with TabPane("2 • API", id="api-tab"):
@@ -780,7 +780,7 @@ class MainScreen(Screen):
                             yield Static("EDYTOR KODU", classes="hero")
                             with Horizontal():
                                 yield Input(placeholder="Ścieżka do istniejącego pliku (opcjonalnie)", id="code-open-path")
-                                yield Button("＋", id="browse-code-file", tooltip="Wybierz plik z folderu")
+                                yield Button("[ + ]", id="browse-code-file", tooltip="Wybierz plik z folderu")
                             with Horizontal():
                                 yield Button("Otwórz plik", id="load-code")
                                 yield Input(placeholder="Nowa nazwa pliku (np. main.py)", id="code-filename")
@@ -800,7 +800,7 @@ class MainScreen(Screen):
                             yield RichLog(id="model-list", wrap=True, markup=True)
                             with Horizontal():
                                 yield Input(placeholder="Ścieżka do pliku .gguf", id="model-path")
-                                yield Button("＋", id="browse-gguf", tooltip="Wybierz plik GGUF z folderu")
+                                yield Button("[ + ]", id="browse-gguf", tooltip="Wybierz plik GGUF z folderu")
                             with Horizontal():
                                 yield Button("Dodaj GGUF", id="import-gguf", variant="primary")
                                 yield Button("Testuj aktywny model", id="check-active")
@@ -1515,7 +1515,7 @@ class MainApp(App):
     }
     Button.-primary:hover { background: #9655dc; }
     Button:disabled { color: #766b82; background: #171020; }
-    #browse-code-file, #browse-gguf { width: 5; min-width: 5; }
+    #browse-code-file, #browse-gguf { width: 9; min-width: 9; height: 3; margin: 0 0 0 1; color: #ffffff; background: #7138ad; border: round #bd8bf0; text-style: bold; }
     RichLog {
         color: #eee7fa;
         border: round #56317a;
