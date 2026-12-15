@@ -257,13 +257,17 @@ def api_chat(base_url: str, model: str, api_key: str, messages: list[dict], time
             return str(content)
         except urllib.error.HTTPError as exc:
             last_error = exc
-            if exc.code not in (408, 425, 429, 500, 502, 503, 504) or attempt >= retries:
+            if exc.code not in (408, 425, 429, 500, 502, 503, 504):
                 detail = ""
                 try:
                     detail = exc.read(1000).decode("utf-8", errors="replace")
                 except Exception:
                     pass
                 raise RuntimeError(f"Serwer modelu zwrócił HTTP {exc.code}. {detail}".strip()) from exc
+            if attempt >= retries:
+                # Treat a persistent temporary server failure like a dropped connection;
+                # local llama.cpp can then be restarted by request_connected_model().
+                raise urllib.error.URLError(f"Serwer modelu nadal zwraca HTTP {exc.code}.") from exc
         except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as exc:
             last_error = exc
             if attempt >= retries:
