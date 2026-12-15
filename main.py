@@ -399,15 +399,20 @@ def download_hf_gguf(link: str, requested_file: str, token: str = "") -> Path:
         return target
     url = f"https://huggingface.co/{repo}/resolve/main/{urllib.parse.quote(filename, safe='/')}"
     req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=120) as response, open(target, "wb") as output:
-        while True:
-            chunk = response.read(1024 * 1024)
-            if not chunk:
-                break
-            output.write(chunk)
-    if target.stat().st_size == 0:
-        target.unlink(missing_ok=True)
-        raise RuntimeError("Pobrany plik jest pusty.")
+    partial = target.with_name(target.name + ".part")
+    try:
+        with urllib.request.urlopen(req, timeout=120) as response, open(partial, "wb") as output:
+            while True:
+                chunk = response.read(1024 * 1024)
+                if not chunk:
+                    break
+                output.write(chunk)
+        if partial.stat().st_size == 0:
+            raise RuntimeError("Pobrany plik jest pusty.")
+        partial.replace(target)
+    except Exception:
+        partial.unlink(missing_ok=True)
+        raise
     return target
 
 
@@ -579,7 +584,7 @@ class MainScreen(Screen):
             with Horizontal(id="brandbar"):
                 yield Static("[b #d9b8ff]321[/] [bold #f2eaff]CODE[/]  [#9a88ac]AI WORKSPACE[/]", markup=True)
                 source_label = "MODEL LOKALNY" if self.config.get("source") in ("local", "huggingface") else "API"
-                yield Static(f"[#a8f0c5]●[/]  {source_label}  [#9a88ac]•[/]  {self.config.get('model', 'Brak modelu')}", id="connection-status", markup=True)
+                yield Static(f"●  {source_label}  •  {str(self.config.get('model', 'Brak modelu'))[:28]}", id="connection-status")
             with Horizontal(id="workspace-layout"):
                 with Vertical(id="sidebar"):
                     yield Static("NAWIGACJA", classes="side-label")
