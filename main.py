@@ -6,7 +6,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import time
@@ -22,7 +21,7 @@ from textual.app import App, ComposeResult
 from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen, Screen
 from textual.widgets import (
-    Button, ContentSwitcher, Footer, Header, Input, Label, RichLog, Static, TabbedContent,
+    Button, ContentSwitcher, Input, Label, RichLog, Static, TabbedContent,
     TabPane, TextArea
 )
 
@@ -435,7 +434,7 @@ class SetupScreen(ModalScreen[bool]):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="setup-card"):
-            yield Static("321 CODE  /  FIRST-TIME SETUP", id="setup-title")
+            yield Static("321 CODE  /  KONFIGURACJA", id="setup-title")
             yield Static("Wybierz lokalny plik GGUF albo pobierz go z Hugging Face. Silnik lokalny skonfiguruje się automatycznie.", id="setup-subtitle")
             with TabbedContent(initial="local-tab"):
                 with TabPane("1 • Local file", id="local-tab"):
@@ -453,7 +452,7 @@ class SetupScreen(ModalScreen[bool]):
                     yield Label("API Key (opcjonalnie)", classes="field-label")
                     yield Input(placeholder="Wklej klucz API", password=True, id="api-key")
                     yield Button("TESTUJ API I POŁĄCZ", id="test-api", variant="primary")
-                with TabPane("3 • Hugging Face link", id="hf-tab"):
+                with TabPane("3 • Hugging Face", id="hf-tab"):
                     yield Label("Link do repozytorium lub pliku modelu", classes="field-label")
                     yield Input(placeholder="https://huggingface.co/owner/model", id="hf-link")
                     yield Label("Nazwa pliku GGUF (jeśli repo ma kilka)", classes="field-label")
@@ -462,7 +461,7 @@ class SetupScreen(ModalScreen[bool]):
                     yield Input(placeholder="HF token", password=True, id="hf-token")
                     yield Static("Po pobraniu GGUF 321 Code sam przygotuje lokalny silnik. Pobranie modelu może potrwać zależnie od jego rozmiaru.", classes="hint")
                     yield Button("POBIERZ, TESTUJ I POŁĄCZ", id="test-hf", variant="primary")
-            yield Static("Status: oczekiwanie na wybór źródła AI.", id="setup-status")
+            yield Static("Status: wybierz źródło modelu AI.", id="setup-status")
             yield Button("ANULUJ", id="cancel-setup", variant="default")
 
     async def on_button_pressed(self, event: Button.Pressed) -> None:
@@ -503,7 +502,7 @@ class SetupScreen(ModalScreen[bool]):
         if not url or not model:
             self.status("Podaj Base URL oraz nazwę modelu.")
             return
-        self.status("Testuję API (limit 2 s)…")
+        self.status("Testuję API (limit 15 s)…")
         try:
             answer = await asyncio.to_thread(check_api, url, model, key)
             self.config.update({
@@ -543,7 +542,7 @@ class SetupScreen(ModalScreen[bool]):
             self.status("Pobrano GGUF. Lokalny model działa i przeszedł test. " + answer[:90].replace("\n", " "), True)
             self.dismiss(True)
         except Exception as exc:
-            self.status("Hugging Face / model test failed: " + str(exc))
+            self.status("Błąd Hugging Face lub uruchamiania modelu: " + str(exc))
 
 
 class ConfirmScreen(ModalScreen[bool]):
@@ -578,42 +577,42 @@ class MainScreen(Screen):
     def compose(self) -> ComposeResult:
         with Vertical(id="shell"):
             with Horizontal(id="brandbar"):
-                yield Static("[b #d9b8ff]321[/] [bold #f2eaff]CODE[/]  [#9a88ac]AI DEVELOPMENT STUDIO[/]", markup=True)
-                yield Static("● CONNECTED", id="connection-status")
+                yield Static("[b #d9b8ff]321[/] [bold #f2eaff]CODE[/]  [#9a88ac]AI WORKSPACE[/]", markup=True)
+                source_label = "MODEL LOKALNY" if self.config.get("source") in ("local", "huggingface") else "API"
+                yield Static(f"[#a8f0c5]●[/]  {source_label}  [#9a88ac]•[/]  {self.config.get('model', 'Brak modelu')}", id="connection-status", markup=True)
             with Horizontal(id="workspace-layout"):
                 with Vertical(id="sidebar"):
-                    yield Static("[b #d9b8ff]321[/] [bold #f2eaff]CODE[/]", id="side-brand", markup=True)
-                    yield Static("WORKSPACE", classes="side-label")
-                    yield Button("✦  Chat", id="nav-chat", classes="nav-button active")
+                    yield Static("NAWIGACJA", classes="side-label")
+                    yield Button("✦  Czat", id="nav-chat", classes="nav-button active")
                     yield Button("◈  Agent", id="nav-agent", classes="nav-button")
-                    yield Button("</>  Code", id="nav-code", classes="nav-button")
-                    yield Button("▣  Projects", id="nav-projects", classes="nav-button")
-                    yield Button("◉  Models", id="nav-models", classes="nav-button")
-                    yield Static("CONFIGURATION", classes="side-label")
-                    yield Button("⇄  API", id="nav-api", classes="nav-button")
+                    yield Button("</>  Edytor kodu", id="nav-code", classes="nav-button")
+                    yield Button("▣  Projekty", id="nav-projects", classes="nav-button")
+                    yield Button("◉  Modele", id="nav-models", classes="nav-button")
+                    yield Static("USTAWIENIA", classes="side-label")
+                    yield Button("⇄  Połączenie API", id="nav-api", classes="nav-button")
                     yield Button("⌘  Terminal", id="nav-terminal", classes="nav-button")
-                    yield Button("⚙  Settings", id="nav-settings", classes="nav-button")
-                    yield Button("☷  History", id="nav-history", classes="nav-button")
+                    yield Button("⚙  Ustawienia", id="nav-settings", classes="nav-button")
+                    yield Button("☷  Historia", id="nav-history", classes="nav-button")
                     yield Static("321 CODE TEAM", id="side-footer")
                 with Vertical(id="content-area"):
                     with ContentSwitcher(initial="chat-view", id="workspace"):
                         with Vertical(id="chat-view"):
                             with Vertical(id="chat-layout"):
-                                yield Static("WELCOME TO 321 CODE", classes="hero")
-                                yield Static("Your AI development workspace  •  " + self.config.get("model", "No model"), id="chat-model")
+                                yield Static("Witaj w 321 Code", classes="hero")
+                                yield Static("Twoje środowisko programistyczne  •  " + self.config.get("model", "Brak modelu"), id="chat-model")
                                 yield RichLog(id="chat-log", wrap=True, markup=True, highlight=True)
                                 yield Static("No attachments", id="attachment-list")
                                 with Horizontal(id="chat-actions"):
-                                    yield Button("＋ Attach files", id="attach-files")
-                                    yield Button("＋ Add folder", id="attach-folder")
-                                    yield Button("Clear files", id="clear-attachments")
-                                    yield Button("New chat", id="clear-chat")
+                                    yield Button("＋ Dodaj pliki", id="attach-files")
+                                    yield Button("＋ Dodaj folder", id="attach-folder")
+                                    yield Button("Wyczyść pliki", id="clear-attachments")
+                                    yield Button("Nowy czat", id="clear-chat")
                                 with Horizontal(id="chat-input-row"):
-                                    yield Input(placeholder="Ask 321 Code to explain, write or debug code…", id="chat-input")
-                                    yield Button("SEND ↗", id="send-chat", variant="primary")
-                                yield Static("Files are attached to the message for analysis. Generated code is never executed automatically.", classes="hint")
+                                    yield Input(placeholder="Napisz, co mam wyjaśnić, stworzyć lub naprawić…", id="chat-input")
+                                    yield Button("WYŚLIJ ↗", id="send-chat", variant="primary")
+                                yield Static("Załączone pliki są używane do analizy. Wygenerowany kod nie jest uruchamiany automatycznie.", classes="hint")
                         with Vertical(id="agent-view"):
-                            yield Static("321 CODE AGENT", classes="hero")
+                            yield Static("AGENT PROGRAMISTYCZNY", classes="hero")
                             yield Static("Lokalny agent projektowy • analiza → propozycja → zatwierdzenie", classes="subhero")
                             yield Static("Agent czyta pliki projektu i przygotowuje zmiany. Nic nie zapisze bez Twojego zatwierdzenia. Nie uruchamia wygenerowanego kodu.", classes="hint")
                             yield Input(placeholder="Opisz zadanie, np. napraw błędy i dodaj obsługę konfiguracji", id="agent-task")
@@ -623,31 +622,31 @@ class MainScreen(Screen):
                             yield RichLog(id="agent-log", wrap=True, markup=True, highlight=True)
                             yield Static(f"Limit plików: {self.config.get('max_files', 20)} • Limit akcji: {self.config.get('max_actions', 50)} • Zatwierdzanie: wymagane", classes="hint")
                         with Vertical(id="code-view"):
-                            yield Static("CODE EDITOR", classes="hero")
+                            yield Static("EDYTOR KODU", classes="hero")
                             yield Input(placeholder="Ścieżka do istniejącego pliku (opcjonalnie)", id="code-open-path")
                             with Horizontal():
-                                yield Button("Open file", id="load-code")
+                                yield Button("Otwórz plik", id="load-code")
                                 yield Input(placeholder="Nowa nazwa pliku (np. main.py)", id="code-filename")
                             yield TextArea("# Otwórz plik projektu lub wklej kod", id="code-editor", language="python")
-                            yield Button("Save file into project", id="save-code", variant="primary")
+                            yield Button("Zapisz w projekcie", id="save-code", variant="primary")
                             yield Static("Review code before running it.", classes="hint")
                         with Vertical(id="projects-view"):
-                            yield Static("PROJECT WORKSPACE", classes="hero")
+                            yield Static("PROJEKTY", classes="hero")
                             yield Input(value=self.config.get("project_dir", ""), placeholder="Project folder path", id="project-path")
                             with Horizontal():
-                                yield Button("Choose folder", id="choose-project", variant="primary")
-                                yield Button("Refresh files", id="refresh-project")
+                                yield Button("Wybierz folder", id="choose-project", variant="primary")
+                                yield Button("Odśwież pliki", id="refresh-project")
                             yield RichLog(id="project-files", wrap=True, markup=True)
                         with Vertical(id="models-view"):
-                            yield Static("MODEL LIBRARY", classes="hero")
+                            yield Static("BIBLIOTEKA MODELI", classes="hero")
                             yield Static("GGUF models registered on this device")
                             yield RichLog(id="model-list", wrap=True, markup=True)
                             yield Input(placeholder="Path to .gguf file", id="model-path")
                             with Horizontal():
-                                yield Button("Import GGUF", id="import-gguf", variant="primary")
-                                yield Button("Check active model", id="check-active")
+                                yield Button("Dodaj GGUF", id="import-gguf", variant="primary")
+                                yield Button("Testuj aktywny model", id="check-active")
                         with Vertical(id="api-view"):
-                            yield Static("API CONNECTION", classes="hero")
+                            yield Static("POŁĄCZENIE API", classes="hero")
                             yield Static("Ustaw aktywne połączenie OpenAI-compatible. Klucz jest przechowywany lokalnie.", classes="hint")
                             yield Label("Nazwa połączenia")
                             yield Input(value=self.config.get("connection_name", "Custom API"), id="manage-api-name")
@@ -658,25 +657,25 @@ class MainScreen(Screen):
                             yield Label("API Key")
                             yield Input(value=self.config.get("api_key", ""), password=True, id="manage-api-key")
                             with Horizontal():
-                                yield Button("Test connection (2 s)", id="manage-api-test", variant="primary")
-                                yield Button("Save API", id="manage-api-save")
-                            yield Static("Test sends a short generation request. If it times out, check the URL, model name and provider status.", classes="hint")
+                                yield Button("Test połączenia (15 s)", id="manage-api-test", variant="primary")
+                                yield Button("Zapisz API", id="manage-api-save")
+                            yield Static("Test wysyła krótkie zapytanie do modelu. Jeśli przekroczy 15 sekund, sprawdź adres, nazwę modelu i dostępność usługi.", classes="hint")
                         with Vertical(id="terminal-view"):
-                            yield Static("CONTROLLED TERMINAL", classes="hero")
+                            yield Static("TERMINAL", classes="hero")
                             yield Static("Only a small allowlist of inspection commands is enabled in this first TUI build.")
                             yield Input(placeholder="git status / git log -5 --oneline / python --version / dir", id="terminal-command")
-                            yield Button("Run approved command", id="run-command", variant="primary")
+                            yield Button("Uruchom dozwoloną komendę", id="run-command", variant="primary")
                             yield RichLog(id="terminal-output", wrap=True, markup=False)
                         with Vertical(id="settings-view"):
-                            yield Static("SETTINGS", classes="hero")
+                            yield Static("USTAWIENIA", classes="hero")
                             yield Label("Maximum files per task")
                             yield Input(value=str(self.config.get("max_files", 20)), id="max-files")
                             yield Label("Maximum actions per task")
                             yield Input(value=str(self.config.get("max_actions", 50)), id="max-actions")
-                            yield Button("Require approval: ON", id="toggle-approval")
-                            yield Button("Save settings", id="save-settings", variant="primary")
+                            yield Button("Wymagaj zatwierdzania: TAK", id="toggle-approval")
+                            yield Button("Zapisz ustawienia", id="save-settings", variant="primary")
                         with Vertical(id="history-view"):
-                            yield Static("CHAT HISTORY", classes="hero")
+                            yield Static("HISTORIA CZATÓW", classes="hero")
                             yield Static("Local conversation history. The latest 80 messages are saved on this computer.")
                             yield RichLog(id="history-log", wrap=True, markup=True)
 
@@ -803,7 +802,7 @@ class MainScreen(Screen):
             await self.save_code()
         elif action == "toggle-approval":
             self.config["require_approval"] = not self.config.get("require_approval", True)
-            event.button.label = "Require approval: " + ("ON" if self.config["require_approval"] else "OFF")
+            event.button.label = "Wymagaj zatwierdzania: " + ("TAK" if self.config["require_approval"] else "NIE")
         elif action == "save-settings":
             self.save_settings()
 
@@ -862,7 +861,7 @@ class MainScreen(Screen):
             self.notify("Wpisz wiadomość przed wysłaniem.", severity="warning")
             return
         if not self.config.get("base_url") or not self.config.get("model"):
-            self.notify("Najpierw skonfiguruj połączenie AI w zakładce API.", severity="error")
+            self.notify("Najpierw skonfiguruj model lub API w ustawieniach połączenia.", severity="error")
             return
         log = self.query_one("#chat-log", RichLog)
         log.write(f"\n[bold #d8b8ff]YOU[/]\n{prompt}")
@@ -1033,7 +1032,7 @@ class MainScreen(Screen):
         self.config["source"] = "api"
         self.config["connection_ok"] = False
         write_json(CONFIG_FILE, self.config)
-        self.notify("API settings saved. Run the two-second test before using this connection.")
+        self.notify("Zapisano ustawienia API. Przetestuj połączenie przed rozpoczęciem pracy.")
 
     async def test_managed_api(self):
         url = self.query_one("#manage-api-url", Input).value.strip()
@@ -1051,7 +1050,7 @@ class MainScreen(Screen):
                 "connection_ok": True, "model_path": ""
             })
             write_json(CONFIG_FILE, self.config)
-            self.notify("API passed the two-second generation test.", severity="information")
+            self.notify("API przeszło test generowania odpowiedzi.", severity="information")
         except Exception as exc:
             self.config["connection_ok"] = False
             write_json(CONFIG_FILE, self.config)
@@ -1060,7 +1059,7 @@ class MainScreen(Screen):
     async def check_active(self):
         try:
             await asyncio.to_thread(check_api, self.config["base_url"], self.config["model"], self.config.get("api_key", ""))
-            self.notify("Active model passed the response test.", severity="information")
+            self.notify("Aktywny model poprawnie generuje odpowiedzi.", severity="information")
         except Exception as exc:
             self.notify("Model check failed: " + str(exc), severity="error")
 
@@ -1127,6 +1126,13 @@ class MainScreen(Screen):
         filename = self.query_one("#code-filename", Input).value.strip()
         if current and current.is_file() and self.config.get("current_code_file") == str(current):
             target = current
+            if not folder or not Path(folder).is_dir():
+                self.notify("Najpierw wybierz folder projektu.", severity="warning")
+                return
+            root = Path(folder).resolve()
+            if target.is_symlink() or not target.resolve().is_relative_to(root):
+                self.notify("Edytor może zapisywać tylko pliki wewnątrz wybranego projektu.", severity="error")
+                return
             if not await self.app.push_screen_wait(ConfirmScreen(f"Nadpisać plik {target.name}?")):
                 return
         else:
@@ -1137,12 +1143,20 @@ class MainScreen(Screen):
                 self.notify("Podaj prostą nazwę pliku, bez ścieżki.", severity="warning")
                 return
             target = Path(folder) / filename
+            if target.is_symlink() or not target.resolve().is_relative_to(Path(folder).resolve()):
+                self.notify("Nieprawidłowa ścieżka pliku.", severity="error")
+                return
             if target.exists():
                 self.notify("Plik już istnieje. Otwórz go przyciskiem Open file, aby go edytować.", severity="warning")
                 return
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(self.query_one("#code-editor", TextArea).text, encoding="utf-8")
+            temporary = target.with_name(target.name + ".321code-tmp")
+            try:
+                temporary.write_text(self.query_one("#code-editor", TextArea).text, encoding="utf-8")
+                temporary.replace(target)
+            finally:
+                temporary.unlink(missing_ok=True)
             self.config["current_code_file"] = str(target)
             self.query_one("#code-open-path", Input).value = str(target)
             write_json(CONFIG_FILE, self.config)
@@ -1171,53 +1185,112 @@ class MainApp(App):
     TITLE = "321 Code"
     SUB_TITLE = "AI Development Studio"
     CSS = """
-    Screen { background: #090610; color: #eee7fa; }
+    Screen { background: #08050f; color: #eee7fa; }
     #shell { height: 1fr; padding: 1; background: #08050f; }
-    #brandbar { height: 3; background: #120b1d; border: round #56317a; padding: 0 2; content-align: left middle; margin-bottom: 1; }
+    #brandbar {
+        height: 3; background: #120b1d; border: round #56317a;
+        padding: 0 2; content-align: left middle; margin-bottom: 1;
+    }
+    #brandbar Static { width: 1fr; content-align: left middle; }
+    #connection-status { width: auto; content-align: right middle; color: #a8f0c5; }
     #workspace-layout { height: 1fr; }
-    #sidebar { width: 21; background: #100a18; border: round #38234e; padding: 1; }
-    #side-brand { height: 3; content-align: left middle; padding-left: 1; }
-    .side-label { height: 2; color: #9474b1; text-style: bold; padding: 1 1 0 1; }
-    Button.nav-button { width: 100%; height: 3; min-height: 3; border: none; background: #100a18; color: #c9b8da; content-align: left middle; padding: 0 1; }
+    #sidebar {
+        width: 23; min-width: 20; background: #100a18;
+        border: round #38234e; padding: 1;
+    }
+    .side-label {
+        height: 2; color: #9c7abb; text-style: bold;
+        padding: 1 1 0 1; margin-top: 1;
+    }
+    Button.nav-button {
+        width: 100%; height: 3; min-height: 3; border: none;
+        background: #100a18; color: #c9b8da;
+        content-align: left middle; padding: 0 1;
+    }
     Button.nav-button:hover { background: #261536; color: #ffffff; }
-    Button.nav-button.active { background: #51277b; color: #ffffff; text-style: bold; }
-    #side-footer { dock: bottom; height: 2; color: #775c91; content-align: center middle; }
+    Button.nav-button.active {
+        background: #51277b; color: #ffffff; text-style: bold;
+    }
+    #side-footer {
+        dock: bottom; height: 2; color: #775c91;
+        content-align: center middle;
+    }
     #content-area { width: 1fr; height: 1fr; padding-left: 1; }
     #workspace { height: 1fr; }
-    ContentSwitcher > Vertical { height: 1fr; padding: 1 2; }
-    #brandbar Static { width: 1fr; content-align: left middle; }
-    #connection-status { color: #a8f0c5; width: auto; content-align: right middle; }
-    TabbedContent { height: 1fr; border: round #7540a8; background: #100a19; }
     ContentSwitcher { background: #100a19; }
-    Tab { background: #21132f; color: #d3bce9; border: none; }
-    Tab:hover { background: #39204f; color: #ffffff; }
-    Tab.-active { background: #7c3fc2; color: #ffffff; text-style: bold; }
-    TabPane { padding: 1 2; background: #100a19; }
-    .hero { color: #e7c9ff; text-style: bold; padding: 1 0; }
+    ContentSwitcher > Vertical {
+        height: 1fr; padding: 1 2; border: round #38234e;
+        background: #100a19;
+    }
+    .hero {
+        color: #e7c9ff; text-style: bold; padding: 1 0;
+        border-bottom: solid #38234e; margin-bottom: 1;
+    }
     .subhero { color: #c0a3dd; padding-bottom: 1; }
-    .hint { color: #b59acb; padding-top: 1; }
+    .hint { color: #a992bd; padding-top: 1; }
     #chat-layout { height: 1fr; }
-    #chat-model { color: #c5a1f0; padding-bottom: 1; }
-    #chat-log { height: 1fr; border: round #63358b; background: #0b0711; padding: 1; }
+    #chat-model { color: #c5a1f0; padding: 0 0 1 0; }
+    #chat-log {
+        height: 1fr; border: round #63358b;
+        background: #0b0711; padding: 1 2;
+    }
     #attachment-list { height: 2; color: #d5b5f5; }
     #chat-actions { height: 3; }
     #chat-input-row { height: 3; }
     #chat-input { width: 1fr; }
-    #send-chat { width: 18; }
-    Input { color: #f3eaff; border: round #70449a; background: #1b1027; }
+    #send-chat { width: 16; }
+    Input {
+        color: #f3eaff; border: round #60407d;
+        background: #171020; padding: 0 1;
+    }
     Input:focus { border: round #c18cff; background: #211330; }
-    TextArea { color: #f3eaff; height: 1fr; border: round #70449a; background: #0e0916; }
+    TextArea {
+        color: #f3eaff; height: 1fr; border: round #60407d;
+        background: #0e0916;
+    }
     TextArea:focus { border: round #c18cff; }
-    Button { background: #2a193b; border: round #7547a0; color: #f0e3ff; }
+    Button {
+        background: #241532; border: round #68418c;
+        color: #e9dcf7; min-width: 12;
+    }
     Button:hover { background: #563078; color: #ffffff; }
     Button:focus { border: round #d1a5ff; }
-    Button.-primary { background: #793fc0; border: round #bd8bf0; color: #ffffff; text-style: bold; }
+    Button.-primary {
+        background: #7138ad; border: round #bd8bf0;
+        color: #ffffff; text-style: bold;
+    }
     Button.-primary:hover { background: #9655dc; }
-    RichLog { color: #eee7fa; border: round #63358b; background: #0b0711; }
-    Label { color: #d9b8ff; }
+    Button:disabled { color: #766b82; background: #171020; }
+    RichLog {
+        color: #eee7fa; border: round #56317a;
+        background: #0b0711; padding: 1;
+    }
+    Label { color: #d9b8ff; padding-top: 1; }
     Static { color: #e5d8f3; }
     ScrollBar { background: #1a1025; color: #9d5bd5; }
-    #project-files, #model-list, #terminal-output, #history-log { height: 1fr; }
+    #project-files, #model-list, #terminal-output, #history-log,
+    #agent-log { height: 1fr; }
+    #agent-task { margin-bottom: 1; }
+    #setup-card {
+        width: 92%; max-width: 104; height: 90%;
+        border: round #7544a8; background: #100b18; padding: 1 2;
+    }
+    #setup-title {
+        color: #e4caff; text-style: bold; text-align: center; padding: 1;
+    }
+    #setup-subtitle { color: #a99ab9; text-align: center; padding-bottom: 1; }
+    .field-label { color: #c9a8ef; padding-top: 1; }
+    TabbedContent { height: 1fr; border: round #7540a8; background: #100a19; }
+    Tab { background: #21132f; color: #d3bce9; border: none; }
+    Tab:hover { background: #39204f; color: #ffffff; }
+    Tab.-active { background: #7c3fc2; color: #ffffff; text-style: bold; }
+    TabPane { padding: 1 2; background: #100a19; }
+    #setup-status { height: 3; color: #d7c2ef; padding: 1; }
+    ConfirmScreen { align: center middle; background: #08060dcc; }
+    #confirm-box {
+        width: 64; border: round #7544a8;
+        background: #100b18; padding: 2;
+    }
     """
     def __init__(self):
         super().__init__()
