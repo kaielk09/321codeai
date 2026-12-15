@@ -1,73 +1,73 @@
 # 321 Code
 
-**321 Code** is a purple-and-black AI development workspace that runs inside Windows CMD as a terminal UI (TUI). It uses a compact left navigation rail and a focused workspace area inspired by modern coding tools. It does not open a separate desktop window and does not require an EXE build.
+**321 Code** to środowisko programistyczne AI działające bezpośrednio w Windows CMD jako interfejs terminalowy (TUI). Projekt ma ciemny, czarno-fioletowy wygląd, nawigację po lewej stronie i osobne widoki do pracy z kodem. Nie otwiera dodatkowego okna pulpitu i na tym etapie nie wymaga budowania pliku EXE.
 
-## Install once
+## Instalacja
 
-1. Download the repository as a ZIP and extract it, or clone it with Git.
-2. Make sure Python 3.10+ is installed.
-3. Double-click `install.bat`.
+1. Pobierz repozytorium jako ZIP i rozpakuj je albo sklonuj przez Git.
+2. Zainstaluj Python 3.10 lub nowszy.
+3. Uruchom `install.bat`.
 
-The installer creates a private Python environment under `%LOCALAPPDATA%\321Code\runtime`, installs Textual and the app dependencies there, and adds a small command folder to your user PATH. It does **not** install packages into your global Python environment. App settings and model metadata are stored under the hidden `%LOCALAPPDATA%\321Code\data` folder.
+Instalator tworzy prywatne środowisko Pythona w `%LOCALAPPDATA%\321Code\runtime`, instaluje zależności aplikacji i dodaje komendę uruchamiającą do PATH użytkownika. Nie instaluje pakietów globalnie. Ustawienia, historia i dane aplikacji są przechowywane w `%LOCALAPPDATA%\321Code\data`.
 
-Close and reopen CMD after installation. Then start the app with either command:
+Po instalacji zamknij i ponownie otwórz CMD. Uruchom:
 
 ```cmd
 321 CODE
 ```
 
-or
+Dostępne polecenia:
 
-```cmd
-321CODE
+- `321 --version` — wyświetla wersję.
+- `321 --doctor` — sprawdza podstawowe informacje o instalacji.
+- `321 --reset-setup` — ponownie otwiera konfigurację źródła AI.
+
+## Pierwsze uruchomienie
+
+W konfiguratorze możesz wybrać jedno ze źródeł:
+
+1. **Plik GGUF z komputera** — wskaż istniejący model.
+2. **Hugging Face** — wklej link do repozytorium lub pliku GGUF. Jeśli repozytorium zawiera kilka modeli, podaj dokładną nazwę pliku.
+3. **API (opcjonalnie)** — połączenie z usługą zgodną z formatem OpenAI Chat Completions.
+
+Przy lokalnym GGUF aplikacja automatycznie pobiera i uruchamia oficjalny silnik llama.cpp dla Windows x64 CPU. Nie trzeba instalować ani obsługiwać Ollama. Model i rozmowy pozostają na komputerze; zapytania nie są wysyłane do usługi AI w chmurze. Internet jest potrzebny do pobrania silnika lub modelu z Hugging Face. Zewnętrzne API jest używane wyłącznie po świadomym skonfigurowaniu takiego połączenia.
+
+Silnik lokalny może uruchamiać się do 180 sekund, a test generowania odpowiedzi ma limit 90 sekund. Test połączenia API ma limit 15 sekund. Duże modele GGUF mogą wymagać więcej pamięci RAM lub VRAM, niż ma dostępny komputer.
+
+## Funkcje
+
+- **Czat** — rozmowa z modelem, załączanie plików i folderów oraz lokalna historia do 80 ostatnich wiadomości.
+- **Agent** — analizuje wybrany projekt, przygotowuje propozycję zmian i pokazuje listę plików przed zapisem. Zmiany wymagają zatwierdzenia.
+- **Edytor kodu** — otwieranie i zapisywanie plików w wybranym folderze projektu.
+- **Projekty** — przeglądanie struktury folderów i plików.
+- **Biblioteka modeli** — lista zaimportowanych modeli GGUF.
+- **Połączenie API** — konfiguracja i test zgodnego endpointu.
+- **Terminal** — ograniczona lista komend diagnostycznych, bez dowolnego wykonywania poleceń powłoki.
+- **Ustawienia** — limity pracy agenta i zatwierdzanie zmian.
+- **Historia** — lokalny podgląd zapisanej rozmowy.
+
+Foldery są skanowane rekurencyjnie z limitami liczby plików i rozmiaru kontekstu. Pomijane są katalogi takie jak `.git`, `.venv`, `node_modules`, `build` i `dist`. Pliki binarne nie są automatycznie dekodowane, a archiwa ZIP nie są automatycznie rozpakowywane.
+
+## Bezpieczeństwo
+
+- Agent może proponować wyłącznie względne ścieżki wewnątrz wybranego projektu.
+- Pliki środowiskowe, katalogi systemowe projektu i dowiązania symboliczne są blokowane.
+- Istniejące pliki są kopiowane do `.321code-backups` przed nadpisaniem.
+- Edytor zapisuje wyłącznie wewnątrz wybranego folderu projektu.
+- Zapis edytora odbywa się przez plik tymczasowy i atomową podmianę.
+- Wygenerowany kod nie jest uruchamiany automatycznie.
+- Klucze API są przechowywane lokalnie w folderze danych użytkownika. Nie umieszczaj ich w repozytorium.
+
+## Odinstalowanie
+
+Uruchom w folderze projektu:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File uninstall.ps1
 ```
 
-Useful commands:
+Skrypt usuwa prywatne środowisko aplikacji i aliasy komend. Nie usuwa folderów projektów ani modeli zapisanych poza prywatnym katalogiem aplikacji.
 
-- `321 --version` — show the installed version.
-- `321 --doctor` — check the installation.
-- `321 --reset-setup` — show the AI setup wizard again.
+## Aktualne ograniczenia
 
-## First launch: choose an AI source
-
-1. **Local GGUF** — select a `.gguf` file already on your computer. 321 Code downloads and prepares its local inference runtime automatically.
-2. **Hugging Face** — paste a model repository or file link. If the repository contains multiple GGUF files, enter the exact filename. The selected GGUF is downloaded to your computer.
-3. **Optional API** — an advanced, optional connection to an OpenAI-compatible endpoint. It is not needed for local use.
-
-Local GGUF inference runs on your computer through the llama.cpp runtime that 321 Code manages for you. On first local setup, it downloads the Windows x64 CPU runtime from the official llama.cpp GitHub releases and stores it under `%LOCALAPPDATA%\\321Code\\runtime`. You do not need to install, configure, or open a separate model-hosting app. The model itself also runs locally; inference does not send prompts to a cloud AI service. Internet is needed only to download the runtime or a model from Hugging Face. The optional API connection is separate and is used only if you deliberately configure it.
-
-The local server receives up to 180 seconds to start and a model response test receives up to 90 seconds. Optional API connection tests use a 15-second timeout. Large GGUF files can still require more time or more memory than the computer has available. Hugging Face metadata checks and downloads can take longer depending on network speed and model size.
-
-## Workspace
-
-The TUI includes:
-
-- Chat with file and folder attachments, with local conversation history.
-- Project-aware coding agent that proposes complete file changes and waits for approval before writing.
-- Project-scoped code editor with atomic saves.
-- Project folder browser.
-- GGUF model library.
-- API connection settings and test.
-- Controlled terminal with an allowlist of inspection commands.
-- Settings and persistent local chat history (latest 80 messages).
-
-Text and source-code attachments can be read into a prompt. Folder attachments are scanned recursively with file-count, size, and ignored-directory limits. Binary attachments are not automatically decoded. ZIP archives are not automatically unpacked. AI-generated code is never executed automatically.
-
-## Local GGUF
-
-A GGUF file needs an inference runtime; the GGUF itself is not an executable. 321 Code downloads and manages the official Windows x64 CPU llama.cpp runtime on first local setup, then starts its server on `127.0.0.1:8080`. You do not need to install or operate Ollama or manually browse for `llama-server.exe`.
-
-## Security and privacy
-
-- API keys and settings are stored locally in the user's AppData folder; do not commit secrets to GitHub.
-- The private runtime and support data are kept outside the project folder.
-- The app does not run generated programs automatically.
-- The terminal initially allows only a small set of inspection commands.
-
-## Uninstall
-
-Run `powershell -NoProfile -ExecutionPolicy Bypass -File uninstall.ps1` from the extracted project folder. This removes the private runtime and command aliases, but does not delete model files stored elsewhere or your project folders.
-
-## Current MVP limitations
-
-The Agent tab can read a bounded set of project source files and ask the configured model for a JSON file-change proposal. It validates relative paths, blocks environment files and symlinks, shows a file list, and requires explicit approval before writing. Existing files are backed up under `.321code-backups`; generated code is not executed. Advanced visual diff/patch editing, archive inspection, and richer provider adapters remain future work. The built-in llama.cpp runtime currently selects the Windows x64 CPU package; GPU-specific runtime selection is a future improvement. The API chat currently supports OpenAI-compatible chat-completions endpoints.
+To nadal rozwijana wersja MVP. Agent obsługuje propozycje pełnej zawartości plików JSON, ale nie ma jeszcze wizualnego podglądu różnic linia po linii ani zaawansowanego systemu patchy. Wbudowany silnik llama.cpp korzysta obecnie z pakietu Windows x64 CPU — automatyczny dobór wersji CUDA/GPU pozostaje do wdrożenia. API obsługuje endpointy zgodne z OpenAI Chat Completions.
