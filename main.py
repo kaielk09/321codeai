@@ -277,7 +277,7 @@ def api_chat(base_url: str, model: str, api_key: str, messages: list[dict], time
 
 
 def check_api(base_url: str, model: str, api_key: str) -> str:
-    return api_chat(base_url, model, api_key, [{"role": "user", "content": "Reply only: OK"}], timeout=45, retries=1)
+    return api_chat(base_url, model, api_key, [{"role": "user", "content": "Reply only: OK"}], timeout=90, retries=1)
 
 
 
@@ -398,7 +398,7 @@ def start_and_check_local(model_path: str, server_path: str = "") -> tuple[subpr
     try:
         answer = api_chat(base_url, "local-model", "", [
             {"role": "user", "content": "Reply only with OK."}
-        ], timeout=90)
+        ], timeout=600)
         return process, "Model działa lokalnie. " + answer[:60].replace("\n", " ")
     except Exception as exc:
         if process and process.poll() is None:
@@ -711,7 +711,7 @@ class SetupScreen(ModalScreen[bool]):
         if not url or not model:
             self.status("Podaj Base URL oraz nazwę modelu.")
             return
-        self.status("Testuję API (limit 15 s)…")
+        self.status("Testuję API (limit 90 s)…")
         try:
             answer = await asyncio.to_thread(check_api, url, model, key)
             self.config.update({
