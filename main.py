@@ -384,7 +384,7 @@ def start_and_check_local(model_path: str, server_path: str = "") -> tuple[subpr
             )
         finally:
             log_handle.close()
-        deadline = time.monotonic() + 180.0
+        deadline = time.monotonic() + 600.0
         while time.monotonic() < deadline:
             if process.poll() is not None:
                 raise RuntimeError(f"Lokalny silnik zakończył działanie. Sprawdź log: {log_path}")
@@ -394,7 +394,7 @@ def start_and_check_local(model_path: str, server_path: str = "") -> tuple[subpr
         else:
             if process.poll() is None:
                 process.terminate()
-            raise RuntimeError("Model nie uruchomił się w ciągu 180 sekund. Sprawdź ilość pamięci i log silnika.")
+            raise RuntimeError("Model nie uruchomił się w ciągu 600 sekund. Sprawdź ilość pamięci i log silnika.")
     try:
         answer = api_chat(base_url, "local-model", "", [
             {"role": "user", "content": "Reply only with OK."}
@@ -807,7 +807,7 @@ class MainScreen(Screen):
                     yield Button("⌘  Terminal", id="nav-terminal", classes="nav-button")
                     yield Button("⚙  Ustawienia", id="nav-settings", classes="nav-button")
                     yield Button("☷  Historia", id="nav-history", classes="nav-button")
-                    yield Static("321 CODE TEAM", id="side-footer")
+                    yield Static("LOCAL WORKSPACE", id="side-footer")
                 with Vertical(id="content-area"):
                     with ContentSwitcher(initial="chat-view", id="workspace"):
                         with Vertical(id="chat-view"):
@@ -875,9 +875,9 @@ class MainScreen(Screen):
                             yield Label("Klucz API")
                             yield Input(value=self.config.get("api_key", ""), password=True, id="manage-api-key")
                             with Horizontal():
-                                yield Button("Test połączenia (15 s)", id="manage-api-test", variant="primary")
+                                yield Button("Test połączenia (90 s)", id="manage-api-test", variant="primary")
                                 yield Button("Zapisz API", id="manage-api-save")
-                            yield Static("Test wysyła krótkie zapytanie do modelu. Jeśli przekroczy 15 sekund, sprawdź adres, nazwę modelu i dostępność usługi.", classes="hint")
+                            yield Static("Test wysyła krótkie zapytanie do wybranego modelu (limit 90 s).", classes="hint")
                         with Vertical(id="terminal-view"):
                             yield Static("TERMINAL", classes="hero")
                             yield Static("Dostępna jest ograniczona lista bezpiecznych komend diagnostycznych.")
@@ -971,6 +971,18 @@ class MainScreen(Screen):
                     log.write("… listing limited to 250 entries")
                     return
 
+    async def confirm_action(self, screen: ConfirmScreen) -> bool:
+        """Show a confirmation dialog without blocking Textual's event loop."""
+        loop = asyncio.get_running_loop()
+        result = loop.create_future()
+
+        def finish(value):
+            if not result.done():
+                result.set_result(bool(value))
+
+        self.app.push_screen(screen, finish)
+        return await result
+
     def on_button_pressed(self, event: Button.Pressed) -> None:
         self.run_worker(
             self.handle_button_pressed(event),
@@ -1001,7 +1013,7 @@ class MainScreen(Screen):
             self.attachments.clear()
             self.update_attachments()
         elif action == "clear-chat":
-            if await self.app.push_screen_wait(ConfirmScreen("Rozpocząć nową rozmowę? Zapisana historia zostanie wyczyszczona.")):
+            if await self.confirm_action(ConfirmScreen("Rozpocząć nową rozmowę? Zapisana historia zostanie wyczyszczona.")):
                 self.messages.clear()
                 save_chat_history(self.messages)
                 self.query_one("#chat-log", RichLog).clear()
@@ -1549,6 +1561,59 @@ class MainApp(App):
     #confirm-box {
         width: 68; max-width: 90%; border: round #a970e8;
         background: #120b1d; padding: 2 3;
+    }
+
+    /* Refined terminal workspace: clearer hierarchy, calmer surfaces and stronger focus. */
+    #shell { padding: 1 1; }
+    #brandbar { height: 3; border: round #8d5ac0; background: #160e22; padding: 0 2; margin-bottom: 1; }
+    #brandbar Static:first-child { color: #f5eaff; }
+    #connection-status { color: #c9a5ef; background: #211431; border: round #563775; padding: 0 2; content-align: right middle; }
+    #sidebar { width: 23; min-width: 20; padding: 1; border: round #4b3261; background: #0f0a16; }
+    .side-label { color: #bd91e8; padding: 1 1 0 1; margin-top: 1; text-style: bold; height: 2; }
+    Button.nav-button { height: 3; min-height: 3; padding: 0 2; margin: 0 0 1 0; background: #140d1d; color: #cbbbdc; border: none; }
+    Button.nav-button:hover { background: #2a1a3b; color: #ffffff; }
+    Button.nav-button.active { background: #583477; color: #ffffff; text-style: bold; border-left: tall #c18cff; }
+    #side-footer { color: #8f78a5; height: 2; content-align: center middle; border-top: solid #352443; }
+    #content-area { padding-left: 1; }
+    ContentSwitcher { background: #090710; }
+    ContentSwitcher > Vertical { padding: 1 2; border: round #49305f; background: #100b18; }
+    .hero { color: #f0ddff; text-style: bold; padding: 1 1; border-bottom: solid #704991; margin-bottom: 1; }
+    .subhero { color: #c4a4e1; padding: 0 1 1 1; }
+    .hint { color: #9e8daf; padding: 1 1; }
+    #chat-model { color: #c8a4e8; padding: 0 1; }
+    #chat-log { border: round #694486; background: #08060e; padding: 1 2; scrollbar-color: #8052a9; }
+    #attachment-list { color: #d7b9f1; background: #171020; border: round #49305f; padding: 0 1; }
+    #chat-actions { height: 4; }
+    #chat-input-row { height: 4; }
+    #chat-input { height: 3; border: round #765095; background: #171020; }
+    #chat-input:focus { border: round #d0a5ff; background: #21142f; }
+    #send-chat { width: 16; min-width: 16; height: 3; background: #7541aa; border: round #c18df0; }
+    Input { color: #f5edff; border: round #604275; background: #171020; padding: 0 1; }
+    Input:focus { border: round #c18cff; background: #211431; }
+    TextArea { color: #f5edff; border: round #604275; background: #090710; padding: 1; }
+    TextArea:focus { border: round #c18cff; }
+    Button { height: 3; min-width: 12; border: round #604275; background: #21152e; color: #eee3fa; text-style: bold; }
+    Button:hover { background: #563078; border: round #c18cff; color: #fff; }
+    Button:focus { border: round #d1a5ff; }
+    Button.-primary { background: #70409d; border: round #bd8bf0; color: #fff; }
+    Button.-primary:hover { background: #8950bd; }
+    Button:disabled { color: #756982; background: #171020; border: round #352542; }
+    RichLog { color: #eee7fa; border: round #604075; background: #090710; padding: 1 2; }
+    Label { color: #d9b8f5; padding-top: 1; text-style: bold; }
+    Static { color: #e5d8f3; }
+    ScrollBar { background: #1a1025; color: #a76add; }
+    TabbedContent { border: round #704991; background: #100a19; }
+    Tab { background: #1b1127; color: #d3bce9; border: none; }
+    Tab:hover { background: #39204f; color: #fff; }
+    Tab.-active { background: #70409d; color: #fff; text-style: bold; }
+    TabPane { padding: 1 2; background: #100a19; }
+    #setup-status { height: 3; color: #e7d6f7; padding: 1; border-top: solid #6a438b; }
+    @media (max-width: 100) {
+        #shell { padding: 0; }
+        #sidebar { width: 19; min-width: 17; }
+        #content-area { padding-left: 0; }
+        ContentSwitcher > Vertical { padding: 1; }
+        #chat-actions Button { min-width: 9; }
     }
     """
 
