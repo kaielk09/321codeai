@@ -615,8 +615,6 @@ class SetupScreen(ModalScreen[bool]):
             path = self.choose_file("Wybierz model GGUF", [("Modele GGUF", "*.gguf"), ("Wszystkie pliki", "*.*")])
             if path:
                 self.query_one("#local-model", Input).value = path
-        elif event.button.id == "test-local":
-            await self.run_local_test()
         elif event.button.id == "test-api":
             await self.run_api_test()
         elif event.button.id == "test-hf":
@@ -626,25 +624,49 @@ class SetupScreen(ModalScreen[bool]):
         label = self.query_one("#setup-status", Static)
         label.update(("✓ " if good else "⚠ ") + message)
 
+    @on(Button.Pressed, "#test-local")
+    async def handle_test_local(self, event: Button.Pressed) -> None:
+        event.stop()
+        await self.run_local_test()
+
     async def run_local_test(self):
         model = self.query_one("#local-model", Input).value.strip()
-        self.status("Sprawdzam GGUF i przygotowuję lokalny silnik…")
+        button = self.query_one("#test-local", Button)
+        if not model:
+            self.status("Najpierw wybierz plik GGUF przyciskiem [+] albo wpisz jego ścieżkę.")
+            self.app.notify("Nie wybrano pliku GGUF.", severity="warning")
+            return
+        if not Path(model).expanduser().is_file():
+            self.status("Nie znaleziono pliku: " + model)
+            self.app.notify("Sprawdź ścieżkę do pliku GGUF.", severity="error")
+            return
+        button.disabled = True
+        button.label = "SPRAWDZANIE…"
+        self.status("Krok 1/3: sprawdzam plik GGUF…")
         try:
+            self.status("Krok 2/3: przygotowuję lokalny silnik llama.cpp. Pierwsze uruchomienie może pobierać pliki…")
             process, answer = await asyncio.to_thread(start_and_check_local, model, "")
             self.pending_process = process
+            server_path = await asyncio.to_thread(ensure_llama_runtime)
             self.config.update({
                 "source": "local", "model": "local-model", "base_url": "http://127.0.0.1:8080/v1",
-                "api_key": "", "model_path": model, "llama_server": str(ensure_llama_runtime()), "connection_ok": True
+                "api_key": "", "model_path": model, "llama_server": str(server_path), "connection_ok": True
             })
             models = read_json(MODELS_FILE, [])
             if not any(item.get("path") == model for item in models):
                 models.append({"name": Path(model).stem, "path": model, "source": "local"})
                 write_json(MODELS_FILE, models)
             write_json(CONFIG_FILE, self.config)
-            self.status("Model działa i wygenerował odpowiedź testową. " + answer[:100].replace("\n", " "), True)
+            self.status("Gotowe! Model odpowiedział: " + answer[:100].replace("\n", " "), True)
             self.dismiss(True)
         except Exception as exc:
-            self.status(str(exc))
+            message = str(exc)
+            self.status("Nie udało się połączyć: " + message)
+            self.app.notify("Test modelu nieudany: " + message[:180], severity="error", timeout=12)
+        finally:
+            if self.is_mounted:
+                button.disabled = False
+                button.label = "TESTUJ MODEL I POŁĄCZ"
 
     async def run_api_test(self):
         name = self.query_one("#api-name", Input).value.strip() or "Custom API"
