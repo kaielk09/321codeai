@@ -543,8 +543,9 @@ class SetupScreen(ModalScreen[bool]):
     .hint { color: #9486a3; }
     Input { border: round #49345f; background: #171020; }
     Button { margin-top: 1; }
-    #local-model { width: 1fr; min-width: 10; }
-    #browse-local-model { width: 9; min-width: 9; height: 3; margin: 0; padding: 0; color: #ffffff; background: #7138ad; border: round #bd8bf0; text-style: bold; }
+    #local-model-row { width: 100%; height: 3; }
+    #local-model { width: 1fr; min-width: 8; height: 3; }
+    #browse-local-model { width: 7; min-width: 7; max-width: 7; height: 3; margin: 0 0 0 1; padding: 0; color: #ffffff; background: #7138ad; border: round #bd8bf0; text-style: bold; }
     #setup-status { height: 3; color: #d7c2ef; padding: 1; }
     TabbedContent { height: 1fr; }
     TabPane { padding: 1; }
