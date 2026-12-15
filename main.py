@@ -613,6 +613,8 @@ class SetupScreen(ModalScreen[bool]):
         with Vertical(id="setup-card"):
             yield Static("KONFIGURACJA MODELU", id="setup-title")
             yield Static("Wybierz lokalny plik GGUF albo pobierz go z Hugging Face. Silnik lokalny skonfiguruje się automatycznie.", id="setup-subtitle")
+            yield Button("321 CODE AI • BETA — NIEDOSTĘPNE", id="beta-321-ai", disabled=True)
+            yield Static("Model będzie objęty limitami tokenów. Obecnie nie można go wybrać — funkcja jest w fazie beta.", classes="hint")
             with TabbedContent(initial="local-tab"):
                 with TabPane("1 • Plik lokalny", id="local-tab"):
                     yield Label("Ścieżka do pliku modelu .gguf", classes="field-label")
