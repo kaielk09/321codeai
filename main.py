@@ -1474,47 +1474,47 @@ class MainApp(App):
     SUB_TITLE = "Uniwersalne środowisko programistyczne AI • CMD"
     CSS = """
     Screen {
-        background: #08060e;
-        color: #eee7f8;
+        background: #09070f;
+        color: #eee8f7;
     }
     #shell {
         height: 1fr;
-        padding: 1 1;
-        background: #08060e;
+        padding: 1 2;
+        background: #09070f;
     }
     #brandbar {
         height: 3;
-        border: round #68428a;
-        background: #160f20;
+        border: round #60417d;
+        background: #171020;
         padding: 0 2;
         margin-bottom: 1;
     }
     #brandbar Static:first-child {
         width: 1fr;
-        color: #f5eaff;
+        color: #f5edff;
         content-align: left middle;
         text-style: bold;
     }
     #connection-status {
         width: 1fr;
-        color: #c9a5ef;
-        background: #211431;
-        border: round #50336b;
+        color: #d7b8f3;
+        background: #21152e;
+        border: round #49315f;
         padding: 0 1;
         content-align: right middle;
         text-style: bold;
     }
     #workspace-layout { height: 1fr; }
     #sidebar {
-        width: 24;
+        width: 25;
         min-width: 20;
-        border: round #49305f;
+        border: round #3f2d52;
         background: #100b17;
         padding: 1;
     }
     .side-label {
         height: 2;
-        color: #bd91e8;
+        color: #b98be2;
         text-style: bold;
         padding: 1 1 0 1;
         margin-top: 1;
@@ -1531,19 +1531,19 @@ class MainApp(App):
         margin: 0 0 1 0;
     }
     Button.nav-button:hover {
-        background: #2b1b3d;
+        background: #2a1c39;
         color: #ffffff;
     }
     Button.nav-button.active {
-        background: #593578;
+        background: #54336f;
         color: #ffffff;
         text-style: bold;
-        border-left: tall #c18cff;
+        border-left: tall #d0a4ff;
     }
     #side-footer {
         dock: bottom;
         height: 2;
-        color: #8e78a3;
+        color: #8f7ba1;
         content-align: center middle;
         border-top: solid #352443;
     }
@@ -1557,15 +1557,15 @@ class MainApp(App):
     ContentSwitcher > Vertical {
         height: 1fr;
         padding: 1 2;
-        border: round #49305f;
-        background: #100b18;
+        border: round #3f2d52;
+        background: #110c18;
     }
     .hero {
         height: 3;
-        color: #f0ddff;
+        color: #f1e4ff;
         text-style: bold;
         padding: 1 1;
-        border-bottom: solid #704991;
+        border-bottom: solid #62427e;
         margin-bottom: 1;
     }
     .subhero {
@@ -1573,7 +1573,7 @@ class MainApp(App):
         padding: 0 1 1 1;
     }
     .hint {
-        color: #9e8daf;
+        color: #a293b1;
         padding: 1 1;
     }
     #chat-layout { height: 1fr; }
@@ -1584,16 +1584,16 @@ class MainApp(App):
     }
     #chat-log {
         height: 1fr;
-        border: round #694486;
-        background: #08060e;
+        border: round #513668;
+        background: #09070f;
         padding: 1 2;
         scrollbar-color: #8052a9;
     }
     #attachment-list {
         height: 2;
-        color: #d7b9f1;
+        color: #ddc4f4;
         background: #171020;
-        border: round #49305f;
+        border: round #443052;
         padding: 0 1;
     }
     #chat-actions {
@@ -1623,7 +1623,7 @@ class MainApp(App):
     }
     Input {
         color: #f5edff;
-        border: round #604275;
+        border: round #574067;
         background: #171020;
         padding: 0 1;
     }
@@ -1634,7 +1634,7 @@ class MainApp(App):
     TextArea {
         color: #f5edff;
         height: 1fr;
-        border: round #604275;
+        border: round #574067;
         background: #090710;
         padding: 1;
     }
@@ -1642,7 +1642,7 @@ class MainApp(App):
     Button {
         height: 3;
         min-width: 12;
-        border: round #604275;
+        border: round #574067;
         background: #21152e;
         color: #eee3fa;
         text-style: bold;
@@ -1678,7 +1678,7 @@ class MainApp(App):
     }
     RichLog {
         color: #eee7fa;
-        border: round #604075;
+        border: round #574067;
         background: #090710;
         padding: 1 2;
     }
@@ -1715,7 +1715,7 @@ class MainApp(App):
     .field-label { color: #d1b0f0; padding-top: 1; }
     TabbedContent {
         height: 1fr;
-        border: round #704991;
+        border: round #60417d;
         background: #100a19;
     }
     Tab { background: #1b1127; color: #d3bce9; border: none; }
@@ -1795,7 +1795,7 @@ class MainApp(App):
 def main():
     parser = argparse.ArgumentParser(prog="321", description="321 Code — uniwersalne środowisko AI w terminalu CMD")
     parser.add_argument("command", nargs="?", help="wpisz CODE, aby uruchomić środowisko")
-    parser.add_argument("--version", action="version", version="321 Code 1.0.0")
+    parser.add_argument("--version", action="version", version="321 Code 1.1.0")
     parser.add_argument("--reset-setup", action="store_true", help="ponownie otwórz konfigurator AI")
     parser.add_argument("--doctor", action="store_true", help="wyświetl informacje o komputerze i instalacji")
     args = parser.parse_args()

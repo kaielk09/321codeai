@@ -1,32 +1,44 @@
 # 321 Code
 
-**321 Code** to uniwersalne środowisko programistyczne AI działające bezpośrednio w terminalu Windows CMD. Łączy czat z modelem, pracę na plikach projektu, agenta programistycznego, edytor kodu i diagnostykę komputera — w jednym, czarno-fioletowym interfejsie.
+**321 Code** to lekkie, lokalne środowisko pracy z AI dla Windows, uruchamiane bezpośrednio w CMD. Łączy rozmowę z modelem, analizę projektu, agenta przygotowującego zmiany, edytor kodu, bibliotekę modeli i narzędzia diagnostyczne w jednym, czarno-fioletowym interfejsie TUI.
 
-> **Dla kogo?** Dla programistów, osób uczących się programowania, hobbystów i zespołów. Każdy użytkownik konfiguruje własny model, folder projektu i ustawienia.
+> **Wersja:** 1.1.0  
+> **Interfejs:** CMD / Textual  
+> **System:** Windows  
+> **Python:** 3.10+
 
-## Najważniejsze możliwości
+## Wygląd i nawigacja
 
-| Obszar | Co oferuje |
+- Ciemny motyw z fiołkowymi akcentami, wyraźnymi stanami aktywnych elementów i spójnymi panelami.
+- Boczne menu prowadzące do głównych obszarów pracy.
+- Czytelny pasek połączenia pokazujący źródło i nazwę aktywnego modelu.
+- Skróty klawiaturowe i nawigacja dostosowana do terminala.
+- Interfejs pozostaje tekstowy — nie wymaga zewnętrznego monitora ani przeglądarki.
+
+## Funkcje
+
+| Obszar | Możliwości |
 |---|---|
-| **Czat AI** | Rozmowa z modelem, załączanie plików i folderów, lokalna historia do 80 ostatnich wiadomości. |
-| **Agent programistyczny** | Analiza projektu i przygotowywanie propozycji zmian. Zapis dopiero po zatwierdzeniu. |
-| **Edytor kodu** | Otwieranie, edycja i zapisywanie plików w wybranym projekcie. |
-| **Projekty** | Przeglądanie struktury repozytorium i wykrywanie używanych technologii. |
-| **Biblioteka modeli** | Dodawanie i katalogowanie lokalnych modeli GGUF. |
-| **Połączenie API** | Konfiguracja i test usług zgodnych z OpenAI Chat Completions. |
-| **Terminal** | Ograniczony zestaw komend diagnostycznych. |
-| **Diagnostyka** | Informacje o systemie, procesorze, RAM, GPU i wykrytych narzędziach programistycznych. |
+| **Chat** | Rozmowa z podłączonym modelem, lokalna historia i załączanie plików lub folderów. |
+| **Agent** | Analiza wybranego projektu i przygotowywanie propozycji zmian. Zapis dopiero po zatwierdzeniu. |
+| **Code** | Otwieranie, edycja i zapisywanie plików tekstowych w wybranym projekcie. |
+| **Projects** | Przeglądanie struktury folderów i wykrywanie technologii na podstawie rozszerzeń plików. |
+| **Models** | Katalogowanie lokalnych modeli GGUF. |
+| **API** | Konfiguracja i test usług zgodnych z OpenAI Chat Completions. |
+| **Terminal** | Ograniczony zestaw komend diagnostycznych z potwierdzeniem przed wykonaniem. |
+| **Settings** | Limity kontekstu projektu i ustawienia zatwierdzania zmian. |
+| **History** | Lokalny zapis ostatnich wiadomości. |
 
 ## Instalacja
 
-1. Pobierz repozytorium jako ZIP i rozpakuj je albo sklonuj przez Git.
+1. Pobierz repozytorium jako ZIP i rozpakuj je.
 2. Zainstaluj Python 3.10 lub nowszy.
-3. Uruchom plik `install.bat`.
-4. Po zakończeniu instalacji zamknij i ponownie otwórz CMD.
+3. Uruchom `install.bat`.
+4. Po instalacji otwórz nowe okno CMD.
 
-Instalator tworzy prywatne środowisko Pythona w `%LOCALAPPDATA%\\321Code\\runtime`, instaluje zależności aplikacji i dodaje komendę uruchamiającą do PATH użytkownika. Nie instaluje pakietów globalnie.
+Instalator tworzy prywatne środowisko Pythona w `%LOCALAPPDATA%\\321Code`, instaluje zależności aplikacji i dodaje komendy do PATH użytkownika. Nie instaluje pakietów Pythona globalnie.
 
-Uruchom środowisko:
+Uruchom aplikację:
 
 ```cmd
 321 CODE
@@ -36,63 +48,60 @@ Uruchom środowisko:
 
 | Polecenie | Działanie |
 |---|---|
-| `321 CODE` | Uruchamia środowisko programistyczne. |
-| `321 --version` | Wyświetla wersję. |
-| `321 --doctor` | Pokazuje diagnostykę komputera i instalacji. |
-| `321 --reset-setup` | Ponownie otwiera konfigurator źródła AI. |
+| `321 CODE` | Uruchamia środowisko. |
+| `321 --version` | Pokazuje wersję. |
+| `321 --doctor` | Wyświetla diagnostykę systemu i narzędzi. |
+| `321 --reset-setup` | Otwiera ponownie konfigurator modelu. |
 
-## Konfiguracja modelu AI
+## Podłączanie modelu
 
-Przy pierwszym uruchomieniu wybierz jedno ze źródeł:
+Przy pierwszym uruchomieniu wybierz źródło:
 
-### 1. Lokalny plik GGUF
-Wskaż plik `.gguf` znajdujący się na komputerze. 321 Code przygotuje lokalny silnik llama.cpp dla Windows x64 CPU.
+### Lokalny GGUF
+Wskaż istniejący plik `.gguf`. Aplikacja pobiera oficjalny runtime llama.cpp dla Windows x64 CPU, jeśli nie jest jeszcze zainstalowany, a następnie testuje odpowiedź modelu.
 
-### 2. Hugging Face
-Wklej link do repozytorium lub pliku modelu. Jeśli repozytorium zawiera kilka wariantów GGUF, wpisz dokładną nazwę pliku. Token jest potrzebny tylko do modeli z ograniczonym dostępem.
+### Hugging Face
+Wklej link do repozytorium lub pliku modelu. Jeżeli repozytorium zawiera kilka plików GGUF, wpisz dokładną nazwę. Token jest potrzebny tylko do modeli z ograniczonym dostępem.
 
-### 3. Zewnętrzne API
-Opcjonalnie skonfiguruj usługę zgodną z formatem OpenAI Chat Completions, podając adres bazowy, nazwę modelu i — jeśli jest wymagany — klucz API.
+### Zewnętrzne API
+Podaj adres bazowy, nazwę modelu i opcjonalny klucz. Usługa musi obsługiwać endpoint `/chat/completions` zgodny z OpenAI Chat Completions.
 
-**Prywatność:** przy korzystaniu z lokalnego GGUF rozmowy i model pozostają na komputerze. Zapytania nie są wysyłane do usługi AI w chmurze. Internet jest potrzebny do pobrania modelu lub silnika. Zewnętrzne API jest używane dopiero po jego świadomym skonfigurowaniu.
+## Bezpieczeństwo
 
-## Obsługiwane technologie
+- Agent nie zapisuje zmian bez osobnego zatwierdzenia.
+- Proponowane ścieżki są sprawdzane pod kątem wyjścia poza folder projektu.
+- Pliki środowiskowe, katalogi zależności i dowiązania symboliczne są blokowane w propozycjach agenta.
+- Istniejące pliki są kopiowane do `.321code-backups` przed nadpisaniem.
+- Wygenerowany kod nie jest automatycznie uruchamiany.
+- Terminal udostępnia tylko ograniczoną listę komend diagnostycznych.
+- Klucze API są przechowywane lokalnie w katalogu danych użytkownika. Nie umieszczaj ich w repozytorium.
 
-Skaner projektu rozpoznaje m.in. Python, Lua, JavaScript, TypeScript, Java, Kotlin, Scala, C, C++, C#, F#, Rust, Go, Ruby, PHP, Swift, Dart, R, Julia, Elixir, Erlang, Haskell, Perl, Shell, PowerShell, HTML, CSS, SCSS, Vue, Svelte, Astro, SQL, Terraform, GraphQL oraz popularne formaty konfiguracyjne.
+## Prywatność
 
-Wykrywanie języków odbywa się na podstawie rozszerzeń plików. Repozytorium może zawierać kilka języków jednocześnie.
+Przy użyciu lokalnego GGUF rozmowy pozostają na komputerze. Połączenie z zewnętrznym API wysyła zapytania do wybranej usługi. Internet jest potrzebny do pobrania modelu lub runtime'u llama.cpp.
 
-## Bezpieczeństwo pracy z projektami
+## Wykrywane języki i narzędzia
 
-- Agent proponuje zmiany wyłącznie w obrębie wybranego projektu.
-- Ścieżki wychodzące poza projekt, pliki środowiskowe i dowiązania symboliczne są blokowane.
-- Przed nadpisaniem istniejących plików tworzone są kopie w `.321code-backups`.
-- Zmiany agenta wymagają zatwierdzenia.
-- Edytor zapisuje pliki wyłącznie wewnątrz wybranego folderu projektu.
-- Wygenerowany kod nie jest uruchamiany automatycznie.
-- Klucze API są przechowywane lokalnie w katalogu danych użytkownika. Nie dodawaj ich do repozytorium.
+Skaner rozpoznaje m.in. Python, Lua, JavaScript, TypeScript, Java, Kotlin, C, C++, C#, Rust, Go, Ruby, PHP, Swift, Dart, SQL, HTML, CSS, Vue, Svelte, PowerShell, Bash, Terraform i GraphQL. Wykrywanie odbywa się na podstawie rozszerzeń plików.
 
-## Diagnostyka i wymagania
+Diagnostyka może wykrywać Python, Node.js, npm, Java, .NET, Go, Rust, GCC, Clang, Lua, Ruby, PHP i Git.
 
-Polecenie `321 --doctor` wyświetla profil systemu oraz wykryte narzędzia, np. Python, Node.js, Java, .NET, Go, Rust, GCC, Lua i Git.
+## Znane ograniczenia
 
-- **System:** Windows.
-- **Interfejs:** terminal CMD z TUI opartym na Textual.
-- **Python:** 3.10 lub nowszy.
-- **Lokalne modele:** GGUF przez llama.cpp Windows x64 CPU.
+- Lokalny runtime llama.cpp jest obecnie przygotowany dla Windows x64 CPU; automatyczny dobór backendu CUDA/GPU nie jest jeszcze dostępny.
+- Agent tworzy pełną zawartość plików, a nie zaawansowane patche różnicowe.
+- API musi być zgodne z formatem OpenAI Chat Completions.
+- Aplikacja jest rozwijanym projektem MVP; dostępność funkcji zależy od podłączonego modelu.
 
-Wykrywanie karty graficznej jest dostępne w diagnostyce, ale automatyczny dobór silnika CUDA/GPU nie jest jeszcze zaimplementowany. Obecny lokalny runtime korzysta z CPU. Obsługa Linux i macOS nie jest jeszcze gotowa.
+## Testy
 
-## Aktualne ograniczenia
+Uruchom z katalogu repozytorium:
 
-321 Code jest rozwijanym projektem MVP. Agent tworzy propozycje pełnej zawartości plików JSON; zaawansowane patche i podgląd różnic linia po linii są jeszcze do rozbudowania. API obsługuje endpointy zgodne z OpenAI Chat Completions.
+```cmd
+python -m pip install -e .
+python -m unittest discover -s tests -v
+```
 
 ## Odinstalowanie
 
-Uruchom w folderze projektu:
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File uninstall.ps1
-```
-
-Skrypt usuwa prywatne środowisko aplikacji i aliasy komend. Nie usuwa folderów projektów ani modeli zapisanych poza prywatnym katalogiem aplikacji.
+Uruchom `uninstall.ps1` z katalogu repozytorium. Skrypt usuwa prywatne środowisko aplikacji i aliasy komend, ale nie usuwa projektów ani modeli przechowywanych poza katalogiem aplikacji.
