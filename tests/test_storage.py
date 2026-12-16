@@ -22,7 +22,7 @@ class JsonStorageTests(unittest.TestCase):
     def test_write_json_preserves_unicode_and_replaces_temp_file(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            target = root / "data" / "config.json"
+            target = root / "config.json"
             with patch.object(main, "APP_DIR", root):
                 main.write_json(target, {"greeting": "Zażółć gęślą jaźń"})
             self.assertEqual(
