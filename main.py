@@ -1388,7 +1388,8 @@ class MainScreen(Screen):
             )
             if not await self.confirm_action(ConfirmScreen(confirmation)):
                 return
-            self.query_one("#mcp-status", RichLog).write(f"Sprawdzam połączenie z {name}…")\n            tools = await mcp_list_server_tools(server)
+            self.query_one("#mcp-status", RichLog).write(f"Sprawdzam połączenie z {name}…")
+            tools = await mcp_list_server_tools(server)
             self.config.setdefault("mcp_servers", []).append(server)
             write_json(CONFIG_FILE, self.config)
             self.query_one("#mcp-server-name", Input).value = ""
