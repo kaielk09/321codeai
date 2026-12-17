@@ -303,7 +303,7 @@ async def mcp_call_server_tool(server: dict, tool_name: str, arguments: dict) ->
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
     if server.get("transport", "stdio") == "stdio":
-        params = StdioServerParameters(command=server["command"], args=server.get("args", []))
+        params = StdioServerParameters(command=server["command"], args=server.get("args", []), env=server.get("env"))
         async with stdio_client(params) as (read, write):
             async with ClientSession(read, write) as session:
                 await session.initialize()
@@ -942,14 +942,14 @@ class MainScreen(Screen):
                             yield Static("STATUS POŁĄCZENIA: NIEPOŁĄCZONO", id="roblox-mcp-status", classes="mcp-status")
                             yield Static("KONFIGURACJA ROBLOX MCP · JSON", classes="side-label")
                             yield Static("Wklej tutaj konfigurację JSON otrzymaną od serwera Roblox MCP. 321 Code odczyta z niej komendę, argumenty lub adres serwera.", classes="section-note")
-                            yield TextArea(placeholder='{
+                            yield TextArea(placeholder="""{
   "mcpServers": {
     "roblox": {
       "command": "…",
       "args": []
     }
   }
-}', id="roblox-mcp-json")
+}""", id="roblox-mcp-json")
                             with Horizontal():
                                 yield Button("Połącz z Roblox Studio", id="roblox-mcp-connect", variant="primary")
                                 yield Button("Rozłącz", id="roblox-mcp-disconnect")
