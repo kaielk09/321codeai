@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "main.py"
+      - "mcp_client.py"
       - "README.md"
       - "tests/**"
       - "requirements.txt"
