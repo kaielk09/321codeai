@@ -2098,7 +2098,7 @@ class MainApp(App):
 def main():
     parser = argparse.ArgumentParser(prog="321", description="321 Code — uniwersalne środowisko AI w terminalu CMD")
     parser.add_argument("command", nargs="?", help="wpisz CODE, aby uruchomić środowisko")
-    parser.add_argument("--version", action="version", version="321 Code 1.3.0")
+    parser.add_argument("--version", action="version", version="321 Code 1.3.1")
     parser.add_argument("--reset-setup", action="store_true", help="ponownie otwórz konfigurator AI")
     parser.add_argument("--doctor", action="store_true", help="wyświetl informacje o komputerze i instalacji")
     args = parser.parse_args()
