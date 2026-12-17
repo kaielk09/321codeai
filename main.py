@@ -1401,6 +1401,10 @@ class MainScreen(Screen):
         self.query_one("#mcp-status", RichLog).write("Rozłączono Roblox MCP.")
         self.notify("Rozłączono Roblox MCP.")
 
+    async def on_unmount(self):
+        # Close child processes and transport tasks when the workspace exits.
+        await self.mcp_connection.disconnect()
+
     def mcp_servers(self) -> list[dict]:
         value = self.config.get("mcp_servers", [])
         return value if isinstance(value, list) else []
@@ -1411,7 +1415,10 @@ class MainScreen(Screen):
             if not server.get("enabled", True):
                 continue
             try:
-                if server.get("name") == "Roblox Studio" and self.mcp_connection.connected:
+                if server.get("name") == "Roblox Studio":
+                    # Never start a saved local process silently after an application restart.
+                    if not self.mcp_connection.connected:
+                        continue
                     tools = await self.mcp_connection.list_tools()
                 else:
                     tools = await mcp_list_server_tools(server)
