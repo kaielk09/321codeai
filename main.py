@@ -1876,6 +1876,17 @@ class MainApp(App):
         padding: 1 1;
     }
     #mcp-view { height: 1fr; }
+    #roblox-mcp-status {
+        height: 3;
+        color: #e8d5fa;
+        text-style: bold;
+        border: round #8055a8;
+        background: #1a1025;
+        padding: 0 2;
+        content-align: left middle;
+        margin-bottom: 1;
+    }
+    #roblox-mcp-json { height: 12; min-height: 8; max-height: 16; }
     #mcp-server-list, #mcp-tool-list { height: 1fr; border: round #513668; background: #09070f; padding: 1 2; }
     #mcp-status { height: 5; border: round #513668; background: #09070f; padding: 1; }
     .section-note { color: #a997b8; padding: 0 1 1 1; }
