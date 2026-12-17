@@ -21,6 +21,8 @@ from textual import on
 from textual.app import App, ComposeResult
 from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen, Screen
+from mcp_client import MCPConnection, parse_roblox_mcp_config, safe_server_summary
+
 from textual.widgets import (
     Button, ContentSwitcher, Input, Label, RichLog, Static, TabbedContent,
     TabPane, TextArea, Select
@@ -855,6 +857,7 @@ class MainScreen(Screen):
         self.attachments: list[str] = []
         self.pending_agent_changes: list[dict] = []
         self.system_profile = None
+        self.mcp_connection = MCPConnection()
 
     async def on_mount(self):
         self.system_profile = await asyncio.to_thread(detect_system_profile)
@@ -1353,69 +1356,44 @@ class MainScreen(Screen):
         log.clear()
         tools_log.clear()
         try:
-            config = json.loads(raw)
-            if not isinstance(config, dict):
-                raise ValueError("Główny element JSON musi być obiektem.")
-            entries = config.get("mcpServers", config.get("servers", config))
-            if not isinstance(entries, dict) or not entries:
-                raise ValueError("Nie znaleziono obiektu mcpServers z konfiguracją serwera.")
-            # Prefer an entry explicitly named Roblox; otherwise accept a single server entry.
-            roblox_items = [(name, value) for name, value in entries.items()
-                            if isinstance(value, dict) and "roblox" in name.lower()]
-            if not roblox_items and len(entries) == 1:
-                roblox_items = [(name, value) for name, value in entries.items()
-                                if isinstance(value, dict)]
-            if len(roblox_items) != 1:
-                raise ValueError("JSON musi zawierać dokładnie jeden serwer Roblox (nazwa powinna zawierać 'roblox').")
-            name, item = roblox_items[0]
-            if isinstance(item.get("url"), str):
-                server = {"name": "Roblox Studio", "transport": "http",
-                          "url": item["url"], "enabled": True}
-            elif isinstance(item.get("command"), str):
-                args = item.get("args", [])
-                env = item.get("env", {})
-                if not isinstance(args, list) or not all(isinstance(x, str) for x in args):
-                    raise ValueError("Pole args musi być tablicą tekstów.")
-                if not isinstance(env, dict) or not all(isinstance(k, str) and isinstance(v, str) for k,v in env.items()):
-                    raise ValueError("Pole env musi być obiektem tekstowych zmiennych.")
-                server = {"name": "Roblox Studio", "transport": "stdio",
-                          "command": item["command"], "args": args, "env": env, "enabled": True}
-            else:
-                raise ValueError("Serwer Roblox musi zawierać pole 'command' albo 'url'.")
+            server = parse_roblox_mcp_config(raw)
             confirmation = (
-                "Połączyć 321 Code z serwerem Roblox MCP?\n\n"
-                + json.dumps(server, ensure_ascii=False, indent=2)
-                + "\n\nUruchamiaj wyłącznie serwer, któremu ufasz."
+                "Połączyć 321 Code z serwerem Roblox MCP?\\n\\n"
+                + safe_server_summary(server)
+                + "\\n\\nSekrety są ukryte. Uruchamiaj wyłącznie serwery, którym ufasz."
             )
             if not await self.confirm_action(ConfirmScreen(confirmation)):
                 status.update("STATUS POŁĄCZENIA: ANULOWANO")
                 return
-            discovered = await mcp_list_server_tools(server)
+            discovered = await self.mcp_connection.connect(server)
             self.config["roblox_mcp_server"] = server
-            write_json(CONFIG_FILE, self.config)
-            self.config.setdefault("mcp_servers", [])
             self.config["mcp_servers"] = [
-                s for s in self.config["mcp_servers"] if s.get("name") != "Roblox Studio"
+                item for item in self.config.get("mcp_servers", [])
+                if item.get("name") != "Roblox Studio"
             ]
             self.config["mcp_servers"].append(server)
             write_json(CONFIG_FILE, self.config)
             status.update(f"STATUS POŁĄCZENIA: POŁĄCZONO · {len(discovered)} NARZĘDZI")
-            log.write("[green]Połączono z serwerem Roblox MCP.[/]")
+            log.write("[green]Sesja Roblox MCP aktywna. Połączenie pozostaje otwarte między wywołaniami.[/]")
             for tool in discovered:
                 tools_log.write(
-                    f"[bold #d8b8ff]{tool['name']}[/]\n{tool['description'] or 'Brak opisu'}"
+                    f"[bold #d8b8ff]{tool['name']}[/]\\n"
+                    f"{tool['description'] or 'Brak opisu'}\\n"
+                    f"[#a997b8]Schemat:[/] {json.dumps(tool['input_schema'], ensure_ascii=False)}"
                 )
-            self.notify("Połączono z Roblox MCP.")
+            self.notify(f"Połączono z Roblox MCP · {len(discovered)} narzędzi.")
         except Exception as exc:
+            await self.mcp_connection.disconnect()
             status.update("STATUS POŁĄCZENIA: BŁĄD")
             log.write(f"[red]Nie udało się połączyć:[/] {exc}")
             self.notify("Błąd połączenia Roblox MCP.", severity="error")
 
     async def disconnect_roblox_mcp(self):
+        await self.mcp_connection.disconnect()
         self.config.pop("roblox_mcp_server", None)
         self.config["mcp_servers"] = [
-            s for s in self.config.get("mcp_servers", [])
-            if s.get("name") != "Roblox Studio"
+            item for item in self.config.get("mcp_servers", [])
+            if item.get("name") != "Roblox Studio"
         ]
         write_json(CONFIG_FILE, self.config)
         self.query_one("#roblox-mcp-status", Static).update("STATUS POŁĄCZENIA: ROZŁĄCZONO")
@@ -1433,7 +1411,11 @@ class MainScreen(Screen):
             if not server.get("enabled", True):
                 continue
             try:
-                for tool in await mcp_list_server_tools(server):
+                if server.get("name") == "Roblox Studio" and self.mcp_connection.connected:
+                    tools = await self.mcp_connection.list_tools()
+                else:
+                    tools = await mcp_list_server_tools(server)
+                for tool in tools:
                     catalog.append({
                         "server": server["name"], "name": tool["name"],
                         "description": tool["description"], "input_schema": tool["input_schema"]
@@ -1512,6 +1494,8 @@ class MainScreen(Screen):
             tool_log.write("Podłączone serwery nie udostępniają narzędzi.")
 
     async def call_mcp_tool(self, server: dict, tool_name: str, arguments: dict) -> str:
+        if server.get("name") == "Roblox Studio" and self.mcp_connection.connected:
+            return await self.mcp_connection.call_tool(tool_name, arguments)
         tools = await mcp_list_server_tools(server)
         if not any(item["name"] == tool_name for item in tools):
             raise ValueError("Serwer nie udostępnia wskazanego narzędzia.")
