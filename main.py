@@ -1288,8 +1288,47 @@ class MainScreen(Screen):
         self.query_one("#send-chat", Button).disabled = True
         log.write("[#ad8bea]Model generuje odpowiedź…[/]")
         try:
-            # Pass the conversation directly to the configured model without a product persona.
-            answer = await self.request_connected_model(self.messages[-20:])
+            tool_catalog = await self.get_mcp_catalog()
+            request_messages = list(self.messages[-20:])
+            if tool_catalog:
+                request_messages.insert(0, {
+                    "role": "system",
+                    "content": (
+                        "You may use connected MCP tools when needed. Available tools and JSON schemas:\n"
+                        + json.dumps(tool_catalog, ensure_ascii=False)
+                        + '\nIf a tool is needed, reply ONLY with JSON in this exact form: '
+                        + '{"321_mcp_call":{"server":"EXACT_SERVER_NAME","tool":"EXACT_TOOL_NAME","arguments":{}}}. '
+                        + "Never invent a tool or schema. Otherwise answer normally. A human must approve every tool call."
+                    )
+                })
+            answer = await self.request_connected_model(request_messages)
+            mcp_request = extract_mcp_request(answer)
+            if mcp_request:
+                server = next((item for item in self.mcp_servers()
+                               if item.get("name") == mcp_request["server"]), None)
+                if server is None:
+                    answer = "Model wskazał nieznany serwer MCP. Nic nie zostało uruchomione."
+                else:
+                    approval = (
+                        "AI chce wywołać narzędzie MCP.\n\n"
+                        f"Serwer: {server['name']}\nNarzędzie: {mcp_request['tool']}\n"
+                        "Argumenty:\n" + json.dumps(mcp_request["arguments"], ensure_ascii=False, indent=2)
+                        + "\n\nNarzędzie może zmienić dane w podłączonej aplikacji. Zatwierdzasz?"
+                    )
+                    if await self.confirm_action(ConfirmScreen(approval)):
+                        try:
+                            result = await self.call_mcp_tool(
+                                server, mcp_request["tool"], mcp_request["arguments"]
+                            )
+                            answer = await self.request_connected_model([
+                                {"role": "system", "content": "Wyjaśnij wynik narzędzia MCP po polsku. Nie twierdź, że wykonano więcej, niż wynika z wyniku."},
+                                {"role": "user", "content": "Wynik narzędzia MCP:\n" + result}
+                            ])
+                        except Exception as tool_error:
+                            answer = "Nie udało się wykonać narzędzia MCP: " + str(tool_error)
+                    else:
+                        answer = "Anulowano wywołanie MCP. Żadne narzędzie nie zostało uruchomione."
+
             self.messages.append({"role": "assistant", "content": answer})
             save_chat_history(self.messages)
             model_label = model_display_name(self.config)
@@ -1301,6 +1340,92 @@ class MainScreen(Screen):
             log.write(f"[bold red]Błąd połączenia:[/] {exc}")
         finally:
             self.query_one("#send-chat", Button).disabled = False
+
+    def mcp_servers(self) -> list[dict]:
+        value = self.config.get("mcp_servers", [])
+        return value if isinstance(value, list) else []
+
+    async def get_mcp_catalog(self) -> list[dict]:
+        catalog = []
+        for server in self.mcp_servers():
+            if not server.get("enabled", True):
+                continue
+            try:
+                for tool in await mcp_list_server_tools(server):
+                    catalog.append({
+                        "server": server["name"], "name": tool["name"],
+                        "description": tool["description"], "input_schema": tool["input_schema"]
+                    })
+            except Exception as exc:
+                self.query_one("#mcp-status", RichLog).write(
+                    f"[red]{server.get('name', 'MCP')}:[/] {exc}"
+                )
+        return catalog
+
+    async def add_mcp_server(self):
+        name = self.query_one("#mcp-server-name", Input).value.strip()
+        transport = self.query_one("#mcp-transport", Select).value
+        raw = self.query_one("#mcp-command", Input).value.strip()
+        raw_args = self.query_one("#mcp-args-line", Input).value.strip()
+        if not name or not raw:
+            self.notify("Podaj nazwę serwera i polecenie albo adres.", severity="warning")
+            return
+        try:
+            args = json.loads(raw_args) if raw_args else []
+            if not isinstance(args, list) or not all(isinstance(x, str) for x in args):
+                raise ValueError("Argumenty muszą być tablicą tekstów JSON.")
+            if any(item.get("name") == name for item in self.mcp_servers()):
+                raise ValueError("Serwer o takiej nazwie już istnieje.")
+            if transport == "stdio":
+                server = {"name": name, "transport": "stdio", "command": raw, "args": args, "enabled": True}
+            else:
+                server = {"name": name, "transport": "http", "url": raw, "enabled": True}
+            self.query_one("#mcp-status", RichLog).write(f"Sprawdzam połączenie z {name}…")
+            tools = await mcp_list_server_tools(server)
+            self.config.setdefault("mcp_servers", []).append(server)
+            write_json(CONFIG_FILE, self.config)
+            self.query_one("#mcp-server-name", Input).value = ""
+            self.query_one("#mcp-command", Input).value = ""
+            self.query_one("#mcp-args-line", Input).value = ""
+            self.query_one("#mcp-status", RichLog).write(
+                f"[green]Połączono:[/] {name} • znaleziono {len(tools)} narzędzi."
+            )
+            await self.refresh_mcp_servers()
+            self.notify(f"Połączono z MCP: {name}")
+        except Exception as exc:
+            self.query_one("#mcp-status", RichLog).write(f"[red]Błąd MCP:[/] {exc}")
+            self.notify("Nie udało się połączyć z serwerem MCP.", severity="error")
+
+    async def refresh_mcp_servers(self):
+        server_log = self.query_one("#mcp-server-list", RichLog)
+        tool_log = self.query_one("#mcp-tool-list", RichLog)
+        server_log.clear()
+        tool_log.clear()
+        servers = self.mcp_servers()
+        if not servers:
+            server_log.write("Nie dodano jeszcze serwerów MCP.")
+            tool_log.write("Połącz serwer, aby wyświetlić jego narzędzia.")
+            return
+        for server in servers:
+            try:
+                tools = await mcp_list_server_tools(server)
+                server_log.write(f"[green]● POŁĄCZONO[/]  [bold]{server['name']}[/]  · {server['transport']}")
+                for tool in tools:
+                    tool_log.write(
+                        f"[bold #d8b8ff]{server['name']} / {tool['name']}[/]\n"
+                        f"{tool['description'] or 'Brak opisu'}\n"
+                        f"[#a997b8]Schemat:[/] {json.dumps(tool['input_schema'], ensure_ascii=False)}"
+                    )
+            except Exception as exc:
+                server_log.write(f"[red]● BŁĄD[/]  {server.get('name', 'MCP')} · {exc}")
+        if not tool_log.lines:
+            tool_log.write("Podłączone serwery nie udostępniają narzędzi.")
+
+    async def call_mcp_tool(self, server: dict, tool_name: str, arguments: dict) -> str:
+        tools = await mcp_list_server_tools(server)
+        if not any(item["name"] == tool_name for item in tools):
+            raise ValueError("Serwer nie udostępnia wskazanego narzędzia.")
+        return await mcp_call_server_tool(server, tool_name, arguments)
 
     async def run_agent(self):
         task = self.query_one("#agent-task", Input).value.strip()
