@@ -23,7 +23,7 @@ from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen, Screen
 from textual.widgets import (
     Button, ContentSwitcher, Input, Label, RichLog, Static, TabbedContent,
-    TabPane, TextArea
+    TabPane, TextArea, Select
 )
 
 APP_NAME = "321 Code"
@@ -35,7 +35,7 @@ DEFAULT_CONFIG = {
     "source": "", "base_url": "", "model": "", "api_key": "",
     "model_path": "", "llama_server": "", "project_dir": "",
     "max_files": 20, "max_actions": 50, "require_approval": True,
-    "connection_ok": False
+    "connection_ok": False, "mcp_servers": []
 }
 
 
@@ -274,6 +274,76 @@ def api_chat(base_url: str, model: str, api_key: str, messages: list[dict], time
                 raise
         time.sleep(min(8, 2 ** attempt))
     raise RuntimeError("Nie udało się połączyć z modelem: " + str(last_error))
+
+
+async def mcp_list_server_tools(server: dict) -> list[dict]:
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+    if server.get("transport", "stdio") == "stdio":
+        params = StdioServerParameters(command=server["command"], args=server.get("args", []))
+        async with stdio_client(params) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                result = await session.list_tools()
+    elif server.get("transport") == "http":
+        from mcp.client.streamable_http import streamablehttp_client
+        url = server.get("url", "")
+        if not url.startswith(("https://", "http://localhost", "http://127.0.0.1")):
+            raise ValueError("MCP HTTP wymaga HTTPS lub lokalnego adresu.")
+        async with streamablehttp_client(url) as (read, write, _):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                result = await session.list_tools()
+    else:
+        raise ValueError("Nieobsługiwany transport MCP.")
+    return [{"name": t.name, "description": t.description or "", "input_schema": t.input_schema} for t in result.tools]
+
+
+async def mcp_call_server_tool(server: dict, tool_name: str, arguments: dict) -> str:
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+    if server.get("transport", "stdio") == "stdio":
+        params = StdioServerParameters(command=server["command"], args=server.get("args", []))
+        async with stdio_client(params) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                result = await session.call_tool(tool_name, arguments=arguments)
+    elif server.get("transport") == "http":
+        from mcp.client.streamable_http import streamablehttp_client
+        url = server.get("url", "")
+        if not url.startswith(("https://", "http://localhost", "http://127.0.0.1")):
+            raise ValueError("MCP HTTP wymaga HTTPS lub lokalnego adresu.")
+        async with streamablehttp_client(url) as (read, write, _):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                result = await session.call_tool(tool_name, arguments=arguments)
+    else:
+        raise ValueError("Nieobsługiwany transport MCP.")
+    parts = [block.text for block in getattr(result, "content", []) if getattr(block, "text", None)]
+    structured = getattr(result, "structured_content", None)
+    if structured is not None:
+        parts.append(json.dumps(structured, ensure_ascii=False))
+    if getattr(result, "is_error", False):
+        raise RuntimeError("MCP tool error: " + "\n".join(parts))
+    return "\n".join(parts)[:20000] or "Narzędzie zakończyło działanie bez tekstowego wyniku."
+
+
+def extract_mcp_request(text: str):
+    start = text.find("{")
+    if start < 0:
+        return None
+    try:
+        payload, _ = json.JSONDecoder().raw_decode(text[start:])
+    except json.JSONDecodeError:
+        return None
+    call = payload.get("321_mcp_call") if isinstance(payload, dict) else None
+    if not isinstance(call, dict):
+        return None
+    if not isinstance(call.get("server"), str) or not isinstance(call.get("tool"), str):
+        return None
+    if not isinstance(call.get("arguments", {}), dict):
+        return None
+    return {"server": call["server"], "tool": call["tool"], "arguments": call.get("arguments", {})}
 
 
 def check_api(base_url: str, model: str, api_key: str) -> str:
@@ -804,6 +874,7 @@ class MainScreen(Screen):
                     yield Button("</>  Edytor kodu", id="nav-code", classes="nav-button")
                     yield Button("▣  Projekty", id="nav-projects", classes="nav-button")
                     yield Button("◉  Modele", id="nav-models", classes="nav-button")
+                    yield Button("⛓  MCP", id="nav-mcp", classes="nav-button")
                     yield Static("USTAWIENIA", classes="side-label")
                     yield Button("⇄  Połączenie API", id="nav-api", classes="nav-button")
                     yield Button("⌘  Terminal", id="nav-terminal", classes="nav-button")
@@ -865,6 +936,24 @@ class MainScreen(Screen):
                             with Horizontal():
                                 yield Button("Dodaj GGUF", id="import-gguf", variant="primary")
                                 yield Button("Testuj aktywny model", id="check-active")
+                        with Vertical(id="mcp-view"):
+                            yield Static("MCP · UNIWERSALNE INTEGRACJE", classes="hero")
+                            yield Static("Podłącz serwery Model Context Protocol i udostępniaj ich narzędzia asystentowi. Każde działanie AI wymaga osobnego zatwierdzenia.", classes="section-note")
+                            yield Static("NOWE POŁĄCZENIE", classes="side-label")
+                            with Horizontal():
+                                yield Input(placeholder="Nazwa serwera, np. Roblox Studio / GitHub", id="mcp-server-name")
+                                yield Select([("STDIO · lokalny proces", "stdio"), ("HTTP · serwer zdalny", "http")], value="stdio", id="mcp-transport")
+                            yield Input(placeholder="Polecenie (STDIO) lub adres HTTPS (HTTP)", id="mcp-command")
+                            yield Input(placeholder='Argumenty JSON, np. ["-y","pakiet-mcp"]', id="mcp-args-line")
+                            with Horizontal():
+                                yield Button("Zapisz i połącz", id="mcp-add-server", variant="primary")
+                                yield Button("Odśwież narzędzia", id="mcp-refresh")
+                            yield Static("SERWERY", classes="side-label")
+                            yield RichLog(id="mcp-server-list", wrap=True, markup=True)
+                            yield Static("NARZĘDZIA DOSTĘPNE DLA AI", classes="side-label")
+                            yield RichLog(id="mcp-tool-list", wrap=True, markup=True)
+                            yield Static("DIAGNOSTYKA", classes="side-label")
+                            yield RichLog(id="mcp-status", wrap=True, markup=True)
                         with Vertical(id="api-view"):
                             yield Static("POŁĄCZENIE API", classes="hero")
                             yield Static("Skonfiguruj zgodne z OpenAI API. Klucz jest przechowywany lokalnie na tym komputerze.", classes="hint")
@@ -997,7 +1086,7 @@ class MainScreen(Screen):
         nav_views = {
             "nav-chat": "chat-view", "nav-agent": "agent-view",
             "nav-code": "code-view", "nav-projects": "projects-view",
-            "nav-models": "models-view", "nav-api": "api-view",
+            "nav-models": "models-view", "nav-mcp": "mcp-view", "nav-api": "api-view",
             "nav-terminal": "terminal-view", "nav-settings": "settings-view",
             "nav-history": "history-view",
         }
@@ -1043,6 +1132,10 @@ class MainScreen(Screen):
             await self.check_active()
         elif action == "run-command":
             await self.run_command()
+        elif action == "mcp-add-server":
+            await self.add_mcp_server()
+        elif action == "mcp-refresh":
+            await self.refresh_mcp_servers()
         elif action == "manage-api-test":
             await self.test_managed_api()
         elif action == "manage-api-save":
@@ -1576,6 +1669,10 @@ class MainApp(App):
         color: #a293b1;
         padding: 1 1;
     }
+    #mcp-view { height: 1fr; }
+    #mcp-server-list, #mcp-tool-list { height: 1fr; border: round #513668; background: #09070f; padding: 1 2; }
+    #mcp-status { height: 5; border: round #513668; background: #09070f; padding: 1; }
+    .section-note { color: #a997b8; padding: 0 1 1 1; }
     #chat-layout { height: 1fr; }
     #chat-model {
         height: 2;
