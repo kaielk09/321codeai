@@ -1,6 +1,6 @@
 # 321 Code
 
-**321 Code 1.2** to lokalne środowisko AI dla Windows i CMD. Łączy chat, agenta projektowego, edytor, bibliotekę modeli GGUF, diagnostykę oraz uniwersalne integracje MCP w jednym terminalowym interfejsie.
+**321 Code 1.3** to lokalne środowisko AI dla Windows i CMD. Łączy chat, agenta projektowego, edytor, bibliotekę modeli GGUF, diagnostykę oraz uniwersalne integracje MCP w jednym terminalowym interfejsie.
 
 ## Najważniejsze obszary
 
@@ -16,27 +16,19 @@
 | Terminal | Ograniczone komendy diagnostyczne. |
 | Settings / History | Ustawienia i lokalna historia rozmów. |
 
-## MCP — uniwersalne integracje
+## Roblox Studio MCP
 
-MCP nie jest ograniczone do Roblox Studio. Możesz podłączać dowolne zgodne serwery MCP, np. integracje do edytorów, repozytoriów, lokalnych plików, aplikacji kreatywnych lub własnych usług.
+Zakładka **Roblox MCP** jest dedykowana połączeniu 321 Code z serwerem MCP dla Roblox Studio. Nie zmienia to przeznaczenia całego programu: 321 Code pozostaje uniwersalnym asystentem do programowania i pracy z różnymi projektami.
 
-Obsługiwane transporty:
-- **STDIO** — uruchamianie lokalnego serwera jako procesu.
-- **Streamable HTTP** — połączenie z serwerem przez HTTPS lub localhost.
+1. Skopiuj konfigurację JSON udostępnioną przez wybrany serwer Roblox MCP.
+2. Otwórz zakładkę **Roblox MCP**.
+3. Wklej cały JSON do pola konfiguracji.
+4. Kliknij **Połącz z Roblox Studio**.
+5. U góry zobaczysz status połączenia, a poniżej listę narzędzi serwera.
 
-### Konfiguracja
+Obsługiwane są typowe wpisy `mcpServers` zawierające `command` i `args` (opcjonalnie `env`) albo adres `url`. Konfiguracja musi wskazywać jeden serwer Roblox. Połączenie jest sprawdzane przez pobranie listy narzędzi. Przed uruchomieniem lokalnego procesu 321 Code prosi o potwierdzenie.
 
-1. Najpierw podłącz model w konfiguratorze 321 Code.
-2. Otwórz zakładkę **MCP**.
-3. Wpisz nazwę integracji.
-4. Wybierz STDIO lub HTTP.
-5. Dla STDIO wpisz komendę i argumenty jako tablicę JSON, np. `["-y","nazwa-pakietu"]`. Dla HTTP wpisz adres serwera.
-6. Zatwierdź uruchomienie/połączenie z serwerem.
-7. Kliknij odświeżanie narzędzi, aby zobaczyć katalog.
-
-Po podłączeniu 321 Code przekazuje modelowi nazwy narzędzi i ich schematy. Gdy model poprosi o użycie narzędzia, aplikacja pokaże serwer, nazwę narzędzia i argumenty. **Wywołanie nie nastąpi bez potwierdzenia użytkownika.**
-
-MCP może wykonywać działania w zewnętrznych aplikacjach. Podłączaj wyłącznie serwery, których pochodzenie i działanie znasz. Lokalny serwer STDIO uruchamia wskazany program na Twoim komputerze.
+Narzędzia Roblox MCP są udostępniane modelowi w czacie. Każde wywołanie narzędzia wymaga osobnego zatwierdzenia. Działanie zależy od możliwości serwera MCP oraz modelu, który musi poprawnie rozpoznawać żądania narzędzi.
 
 ## Instalacja
 
@@ -82,7 +74,7 @@ python -m unittest discover -s tests -v
 
 ## Znane ograniczenia
 
-- Chat wykonuje maksymalnie jedno wywołanie MCP na jedną wiadomość użytkownika; kolejne działania można zlecić w następnym kroku.
+- Chat wykonuje maksymalnie jedno wywołanie MCP na jedną wiadomość użytkownika; kolejne działania można zlecić w następnym kroku. Zakładka MCP w tej wersji służy konkretnie do połączenia z Roblox Studio, a nie do zarządzania wieloma różnymi serwerami.
 - Dostępne narzędzia i ich możliwości zależą od podłączonego serwera MCP.
 - Nie każdy model potrafi poprawnie generować wywołania narzędzi. Model musi stosować się do formatu żądania MCP opisanego przez 321 Code.
 - Lokalny runtime llama.cpp nie dobiera jeszcze automatycznie backendu CUDA.
