@@ -102,6 +102,7 @@ class MCPConnection:
         stack = AsyncExitStack()
         try:
             from mcp import ClientSession, StdioServerParameters
+            from mcp.client.stdio import stdio_client
             transport = server.get("transport", "stdio")
             if transport == "stdio":
                 command = server.get("command")
@@ -117,9 +118,7 @@ class MCPConnection:
                 ):
                     raise ValueError("Nieprawidłowe zmienne środowiskowe serwera MCP.")
                 read, write = await stack.enter_async_context(
-                    __import__("mcp.client.stdio", fromlist=["stdio_client"]).stdio_client(
-                        StdioServerParameters(command=command, args=args, env=env)
-                    )
+                    stdio_client(StdioServerParameters(command=command, args=args, env=env))
                 )
             elif transport == "http":
                 from mcp.client.streamable_http import streamablehttp_client
