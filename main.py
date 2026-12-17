@@ -1380,8 +1380,7 @@ class MainScreen(Screen):
                 server = {"name": name, "transport": "stdio", "command": raw, "args": args, "enabled": True}
             else:
                 server = {"name": name, "transport": "http", "url": raw, "enabled": True}
-            self.query_one("#mcp-status", RichLog).write(f"Sprawdzam połączenie z {name}…")
-            tools = await mcp_list_server_tools(server)
+            if not await self.confirm_action(ConfirmScreen(\n                f"Uruchomić i zaufać serwerowi MCP {name}?\\n\\n"\n                + ("Polecenie: " + raw + "\\nArgumenty: " + json.dumps(args, ensure_ascii=False) if transport == "stdio" else "Adres: " + raw)\n                + "\\n\\nSerwer MCP może udostępniać narzędzia zmieniające pliki lub aplikacje."\n            )):\n                return\n            self.query_one("#mcp-status", RichLog).write(f"Sprawdzam połączenie z {name}…")\n            tools = await mcp_list_server_tools(server)
             self.config.setdefault("mcp_servers", []).append(server)
             write_json(CONFIG_FILE, self.config)
             self.query_one("#mcp-server-name", Input).value = ""
@@ -2017,7 +2016,7 @@ class MainApp(App):
 def main():
     parser = argparse.ArgumentParser(prog="321", description="321 Code — uniwersalne środowisko AI w terminalu CMD")
     parser.add_argument("command", nargs="?", help="wpisz CODE, aby uruchomić środowisko")
-    parser.add_argument("--version", action="version", version="321 Code 1.1.0")
+    parser.add_argument("--version", action="version", version="321 Code 1.2.0")
     parser.add_argument("--reset-setup", action="store_true", help="ponownie otwórz konfigurator AI")
     parser.add_argument("--doctor", action="store_true", help="wyświetl informacje o komputerze i instalacji")
     args = parser.parse_args()
