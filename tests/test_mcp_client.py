@@ -44,6 +44,16 @@ class RobloxMCPConfigTests(unittest.TestCase):
                 "mcpServers": {"roblox": {"url": "http://example.com/mcp"}}
             }))
 
+    def test_rejects_malformed_json(self):
+        with self.assertRaises(ValueError):
+            parse_roblox_mcp_config("{not-json")
+
+    def test_rejects_empty_stdio_command(self):
+        with self.assertRaises(ValueError):
+            parse_roblox_mcp_config(json.dumps({
+                "mcpServers": {"roblox": {"command": "   "}}
+            }))
+
     def test_rejects_multiple_ambiguous_servers(self):
         with self.assertRaises(ValueError):
             parse_roblox_mcp_config(json.dumps({
