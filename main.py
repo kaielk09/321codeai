@@ -280,7 +280,7 @@ async def mcp_list_server_tools(server: dict) -> list[dict]:
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
     if server.get("transport", "stdio") == "stdio":
-        params = StdioServerParameters(command=server["command"], args=server.get("args", []))
+        params = StdioServerParameters(command=server["command"], args=server.get("args", []), env=server.get("env"))
         async with stdio_client(params) as (read, write):
             async with ClientSession(read, write) as session:
                 await session.initialize()
@@ -874,7 +874,7 @@ class MainScreen(Screen):
                     yield Button("</>  Edytor kodu", id="nav-code", classes="nav-button")
                     yield Button("▣  Projekty", id="nav-projects", classes="nav-button")
                     yield Button("◉  Modele", id="nav-models", classes="nav-button")
-                    yield Button("⛓  MCP", id="nav-mcp", classes="nav-button")
+                    yield Button("◈  Roblox MCP", id="nav-mcp", classes="nav-button")
                     yield Static("USTAWIENIA", classes="side-label")
                     yield Button("⇄  Połączenie API", id="nav-api", classes="nav-button")
                     yield Button("⌘  Terminal", id="nav-terminal", classes="nav-button")
@@ -937,22 +937,25 @@ class MainScreen(Screen):
                                 yield Button("Dodaj GGUF", id="import-gguf", variant="primary")
                                 yield Button("Testuj aktywny model", id="check-active")
                         with Vertical(id="mcp-view"):
-                            yield Static("MCP · UNIWERSALNE INTEGRACJE", classes="hero")
-                            yield Static("Podłącz serwery Model Context Protocol i udostępniaj ich narzędzia asystentowi. Każde działanie AI wymaga osobnego zatwierdzenia.", classes="section-note")
-                            yield Static("NOWE POŁĄCZENIE", classes="side-label")
+                            yield Static("ROBLOX STUDIO · MCP", classes="hero")
+                            yield Static("Połącz 321 Code z Roblox Studio przez konfigurację serwera Roblox MCP. Pozostałe funkcje 321 Code nadal służą wszystkim językom i projektom.", classes="section-note")
+                            yield Static("STATUS POŁĄCZENIA: NIEPOŁĄCZONO", id="roblox-mcp-status", classes="mcp-status")
+                            yield Static("KONFIGURACJA ROBLOX MCP · JSON", classes="side-label")
+                            yield Static("Wklej tutaj konfigurację JSON otrzymaną od serwera Roblox MCP. 321 Code odczyta z niej komendę, argumenty lub adres serwera.", classes="section-note")
+                            yield TextArea(placeholder='{
+  "mcpServers": {
+    "roblox": {
+      "command": "…",
+      "args": []
+    }
+  }
+}', id="roblox-mcp-json")
                             with Horizontal():
-                                yield Input(placeholder="Nazwa serwera, np. Roblox Studio / GitHub", id="mcp-server-name")
-                                yield Select([("STDIO · lokalny proces", "stdio"), ("HTTP · serwer zdalny", "http")], value="stdio", id="mcp-transport")
-                            yield Input(placeholder="Polecenie (STDIO) lub adres HTTPS (HTTP)", id="mcp-command")
-                            yield Input(placeholder='Argumenty JSON, np. ["-y","pakiet-mcp"]', id="mcp-args-line")
-                            with Horizontal():
-                                yield Button("Zapisz i połącz", id="mcp-add-server", variant="primary")
-                                yield Button("Odśwież narzędzia", id="mcp-refresh")
-                            yield Static("SERWERY", classes="side-label")
-                            yield RichLog(id="mcp-server-list", wrap=True, markup=True)
-                            yield Static("NARZĘDZIA DOSTĘPNE DLA AI", classes="side-label")
+                                yield Button("Połącz z Roblox Studio", id="roblox-mcp-connect", variant="primary")
+                                yield Button("Rozłącz", id="roblox-mcp-disconnect")
+                            yield Static("NARZĘDZIA ROBLOX MCP", classes="side-label")
                             yield RichLog(id="mcp-tool-list", wrap=True, markup=True)
-                            yield Static("DIAGNOSTYKA", classes="side-label")
+                            yield Static("LOG POŁĄCZENIA", classes="side-label")
                             yield RichLog(id="mcp-status", wrap=True, markup=True)
                         with Vertical(id="api-view"):
                             yield Static("POŁĄCZENIE API", classes="hero")
@@ -1132,10 +1135,10 @@ class MainScreen(Screen):
             await self.check_active()
         elif action == "run-command":
             await self.run_command()
-        elif action == "mcp-add-server":
-            await self.add_mcp_server()
-        elif action == "mcp-refresh":
-            await self.refresh_mcp_servers()
+        elif action == "roblox-mcp-connect":
+            await self.connect_roblox_mcp()
+        elif action == "roblox-mcp-disconnect":
+            await self.disconnect_roblox_mcp()
         elif action == "manage-api-test":
             await self.test_managed_api()
         elif action == "manage-api-save":
@@ -1340,6 +1343,85 @@ class MainScreen(Screen):
             log.write(f"[bold red]Błąd połączenia:[/] {exc}")
         finally:
             self.query_one("#send-chat", Button).disabled = False
+
+    async def connect_roblox_mcp(self):
+        status = self.query_one("#roblox-mcp-status", Static)
+        log = self.query_one("#mcp-status", RichLog)
+        tools_log = self.query_one("#mcp-tool-list", RichLog)
+        raw = self.query_one("#roblox-mcp-json", TextArea).text.strip()
+        status.update("STATUS POŁĄCZENIA: ŁĄCZENIE…")
+        log.clear()
+        tools_log.clear()
+        try:
+            config = json.loads(raw)
+            if not isinstance(config, dict):
+                raise ValueError("Główny element JSON musi być obiektem.")
+            entries = config.get("mcpServers", config.get("servers", config))
+            if not isinstance(entries, dict) or not entries:
+                raise ValueError("Nie znaleziono obiektu mcpServers z konfiguracją serwera.")
+            # Prefer an entry explicitly named Roblox; otherwise accept a single server entry.
+            roblox_items = [(name, value) for name, value in entries.items()
+                            if isinstance(value, dict) and "roblox" in name.lower()]
+            if not roblox_items and len(entries) == 1:
+                roblox_items = [(name, value) for name, value in entries.items()
+                                if isinstance(value, dict)]
+            if len(roblox_items) != 1:
+                raise ValueError("JSON musi zawierać dokładnie jeden serwer Roblox (nazwa powinna zawierać 'roblox').")
+            name, item = roblox_items[0]
+            if isinstance(item.get("url"), str):
+                server = {"name": "Roblox Studio", "transport": "http",
+                          "url": item["url"], "enabled": True}
+            elif isinstance(item.get("command"), str):
+                args = item.get("args", [])
+                env = item.get("env", {})
+                if not isinstance(args, list) or not all(isinstance(x, str) for x in args):
+                    raise ValueError("Pole args musi być tablicą tekstów.")
+                if not isinstance(env, dict) or not all(isinstance(k, str) and isinstance(v, str) for k,v in env.items()):
+                    raise ValueError("Pole env musi być obiektem tekstowych zmiennych.")
+                server = {"name": "Roblox Studio", "transport": "stdio",
+                          "command": item["command"], "args": args, "env": env, "enabled": True}
+            else:
+                raise ValueError("Serwer Roblox musi zawierać pole 'command' albo 'url'.")
+            confirmation = (
+                "Połączyć 321 Code z serwerem Roblox MCP?\n\n"
+                + json.dumps(server, ensure_ascii=False, indent=2)
+                + "\n\nUruchamiaj wyłącznie serwer, któremu ufasz."
+            )
+            if not await self.confirm_action(ConfirmScreen(confirmation)):
+                status.update("STATUS POŁĄCZENIA: ANULOWANO")
+                return
+            discovered = await mcp_list_server_tools(server)
+            self.config["roblox_mcp_server"] = server
+            write_json(CONFIG_FILE, self.config)
+            self.config.setdefault("mcp_servers", [])
+            self.config["mcp_servers"] = [
+                s for s in self.config["mcp_servers"] if s.get("name") != "Roblox Studio"
+            ]
+            self.config["mcp_servers"].append(server)
+            write_json(CONFIG_FILE, self.config)
+            status.update(f"STATUS POŁĄCZENIA: POŁĄCZONO · {len(discovered)} NARZĘDZI")
+            log.write("[green]Połączono z serwerem Roblox MCP.[/]")
+            for tool in discovered:
+                tools_log.write(
+                    f"[bold #d8b8ff]{tool['name']}[/]\n{tool['description'] or 'Brak opisu'}"
+                )
+            self.notify("Połączono z Roblox MCP.")
+        except Exception as exc:
+            status.update("STATUS POŁĄCZENIA: BŁĄD")
+            log.write(f"[red]Nie udało się połączyć:[/] {exc}")
+            self.notify("Błąd połączenia Roblox MCP.", severity="error")
+
+    async def disconnect_roblox_mcp(self):
+        self.config.pop("roblox_mcp_server", None)
+        self.config["mcp_servers"] = [
+            s for s in self.config.get("mcp_servers", [])
+            if s.get("name") != "Roblox Studio"
+        ]
+        write_json(CONFIG_FILE, self.config)
+        self.query_one("#roblox-mcp-status", Static).update("STATUS POŁĄCZENIA: ROZŁĄCZONO")
+        self.query_one("#mcp-tool-list", RichLog).clear()
+        self.query_one("#mcp-status", RichLog).write("Rozłączono Roblox MCP.")
+        self.notify("Rozłączono Roblox MCP.")
 
     def mcp_servers(self) -> list[dict]:
         value = self.config.get("mcp_servers", [])
@@ -2025,7 +2107,7 @@ class MainApp(App):
 def main():
     parser = argparse.ArgumentParser(prog="321", description="321 Code — uniwersalne środowisko AI w terminalu CMD")
     parser.add_argument("command", nargs="?", help="wpisz CODE, aby uruchomić środowisko")
-    parser.add_argument("--version", action="version", version="321 Code 1.2.0")
+    parser.add_argument("--version", action="version", version="321 Code 1.3.0")
     parser.add_argument("--reset-setup", action="store_true", help="ponownie otwórz konfigurator AI")
     parser.add_argument("--doctor", action="store_true", help="wyświetl informacje o komputerze i instalacji")
     args = parser.parse_args()
