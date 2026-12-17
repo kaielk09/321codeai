@@ -1,107 +1,88 @@
 # 321 Code
 
-**321 Code** to lekkie, lokalne środowisko pracy z AI dla Windows, uruchamiane bezpośrednio w CMD. Łączy rozmowę z modelem, analizę projektu, agenta przygotowującego zmiany, edytor kodu, bibliotekę modeli i narzędzia diagnostyczne w jednym, czarno-fioletowym interfejsie TUI.
+**321 Code 1.2** to lokalne środowisko AI dla Windows i CMD. Łączy chat, agenta projektowego, edytor, bibliotekę modeli GGUF, diagnostykę oraz uniwersalne integracje MCP w jednym terminalowym interfejsie.
 
-> **Wersja:** 1.1.0  
-> **Interfejs:** CMD / Textual  
-> **System:** Windows  
-> **Python:** 3.10+
+## Najważniejsze obszary
 
-## Wygląd i nawigacja
-
-- Ciemny motyw z fiołkowymi akcentami, wyraźnymi stanami aktywnych elementów i spójnymi panelami.
-- Boczne menu prowadzące do głównych obszarów pracy.
-- Czytelny pasek połączenia pokazujący źródło i nazwę aktywnego modelu.
-- Skróty klawiaturowe i nawigacja dostosowana do terminala.
-- Interfejs pozostaje tekstowy — nie wymaga zewnętrznego monitora ani przeglądarki.
-
-## Funkcje
-
-| Obszar | Możliwości |
+| Moduł | Funkcja |
 |---|---|
-| **Chat** | Rozmowa z podłączonym modelem, lokalna historia i załączanie plików lub folderów. |
-| **Agent** | Analiza wybranego projektu i przygotowywanie propozycji zmian. Zapis dopiero po zatwierdzeniu. |
-| **Code** | Otwieranie, edycja i zapisywanie plików tekstowych w wybranym projekcie. |
-| **Projects** | Przeglądanie struktury folderów i wykrywanie technologii na podstawie rozszerzeń plików. |
-| **Models** | Katalogowanie lokalnych modeli GGUF. |
-| **API** | Konfiguracja i test usług zgodnych z OpenAI Chat Completions. |
-| **Terminal** | Ograniczony zestaw komend diagnostycznych z potwierdzeniem przed wykonaniem. |
-| **Settings** | Limity kontekstu projektu i ustawienia zatwierdzania zmian. |
-| **History** | Lokalny zapis ostatnich wiadomości. |
+| Chat | Rozmowa z lokalnym modelem lub zgodnym API, historia i załączniki. |
+| Agent | Analiza folderu projektu i przygotowywanie zmian do zatwierdzenia. |
+| Code | Otwieranie, edycja i zapisywanie plików projektu. |
+| Projects | Przeglądanie folderów i wykrywanie technologii. |
+| Models | Biblioteka lokalnych modeli GGUF. |
+| **MCP** | Podłączanie serwerów Model Context Protocol i udostępnianie ich narzędzi AI. |
+| API | Konfiguracja usług zgodnych z OpenAI Chat Completions. |
+| Terminal | Ograniczone komendy diagnostyczne. |
+| Settings / History | Ustawienia i lokalna historia rozmów. |
+
+## MCP — uniwersalne integracje
+
+MCP nie jest ograniczone do Roblox Studio. Możesz podłączać dowolne zgodne serwery MCP, np. integracje do edytorów, repozytoriów, lokalnych plików, aplikacji kreatywnych lub własnych usług.
+
+Obsługiwane transporty:
+- **STDIO** — uruchamianie lokalnego serwera jako procesu.
+- **Streamable HTTP** — połączenie z serwerem przez HTTPS lub localhost.
+
+### Konfiguracja
+
+1. Najpierw podłącz model w konfiguratorze 321 Code.
+2. Otwórz zakładkę **MCP**.
+3. Wpisz nazwę integracji.
+4. Wybierz STDIO lub HTTP.
+5. Dla STDIO wpisz komendę i argumenty jako tablicę JSON, np. `["-y","nazwa-pakietu"]`. Dla HTTP wpisz adres serwera.
+6. Zatwierdź uruchomienie/połączenie z serwerem.
+7. Kliknij odświeżanie narzędzi, aby zobaczyć katalog.
+
+Po podłączeniu 321 Code przekazuje modelowi nazwy narzędzi i ich schematy. Gdy model poprosi o użycie narzędzia, aplikacja pokaże serwer, nazwę narzędzia i argumenty. **Wywołanie nie nastąpi bez potwierdzenia użytkownika.**
+
+MCP może wykonywać działania w zewnętrznych aplikacjach. Podłączaj wyłącznie serwery, których pochodzenie i działanie znasz. Lokalny serwer STDIO uruchamia wskazany program na Twoim komputerze.
 
 ## Instalacja
 
-1. Pobierz repozytorium jako ZIP i rozpakuj je.
+1. Pobierz repozytorium i rozpakuj je.
 2. Zainstaluj Python 3.10 lub nowszy.
 3. Uruchom `install.bat`.
-4. Po instalacji otwórz nowe okno CMD.
-
-Instalator tworzy prywatne środowisko Pythona w `%LOCALAPPDATA%\\321Code`, instaluje zależności aplikacji i dodaje komendy do PATH użytkownika. Nie instaluje pakietów Pythona globalnie.
-
-Uruchom aplikację:
+4. Otwórz nowe okno CMD i wpisz:
 
 ```cmd
 321 CODE
 ```
 
+Instalator korzysta z prywatnego środowiska Pythona w katalogu użytkownika. Nie wymaga globalnej instalacji bibliotek.
+
 ### Polecenia
 
-| Polecenie | Działanie |
-|---|---|
-| `321 CODE` | Uruchamia środowisko. |
-| `321 --version` | Pokazuje wersję. |
-| `321 --doctor` | Wyświetla diagnostykę systemu i narzędzi. |
-| `321 --reset-setup` | Otwiera ponownie konfigurator modelu. |
+- `321 CODE` — uruchom aplikację.
+- `321 --version` — pokaż wersję.
+- `321 --doctor` — diagnostyka komputera.
+- `321 --reset-setup` — ponowna konfiguracja modelu.
 
-## Podłączanie modelu
+## Modele
 
-Przy pierwszym uruchomieniu wybierz źródło:
+Możesz podłączyć lokalny plik GGUF, model z Hugging Face albo zewnętrzne API zgodne z OpenAI Chat Completions. Lokalny runtime llama.cpp w tej wersji jest przygotowany dla Windows x64 CPU.
 
-### Lokalny GGUF
-Wskaż istniejący plik `.gguf`. Aplikacja pobiera oficjalny runtime llama.cpp dla Windows x64 CPU, jeśli nie jest jeszcze zainstalowany, a następnie testuje odpowiedź modelu.
+## Bezpieczeństwo i prywatność
 
-### Hugging Face
-Wklej link do repozytorium lub pliku modelu. Jeżeli repozytorium zawiera kilka plików GGUF, wpisz dokładną nazwę. Token jest potrzebny tylko do modeli z ograniczonym dostępem.
-
-### Zewnętrzne API
-Podaj adres bazowy, nazwę modelu i opcjonalny klucz. Usługa musi obsługiwać endpoint `/chat/completions` zgodny z OpenAI Chat Completions.
-
-## Bezpieczeństwo
-
-- Agent nie zapisuje zmian bez osobnego zatwierdzenia.
-- Proponowane ścieżki są sprawdzane pod kątem wyjścia poza folder projektu.
-- Pliki środowiskowe, katalogi zależności i dowiązania symboliczne są blokowane w propozycjach agenta.
-- Istniejące pliki są kopiowane do `.321code-backups` przed nadpisaniem.
-- Wygenerowany kod nie jest automatycznie uruchamiany.
-- Terminal udostępnia tylko ograniczoną listę komend diagnostycznych.
-- Klucze API są przechowywane lokalnie w katalogu danych użytkownika. Nie umieszczaj ich w repozytorium.
-
-## Prywatność
-
-Przy użyciu lokalnego GGUF rozmowy pozostają na komputerze. Połączenie z zewnętrznym API wysyła zapytania do wybranej usługi. Internet jest potrzebny do pobrania modelu lub runtime'u llama.cpp.
-
-## Wykrywane języki i narzędzia
-
-Skaner rozpoznaje m.in. Python, Lua, JavaScript, TypeScript, Java, Kotlin, C, C++, C#, Rust, Go, Ruby, PHP, Swift, Dart, SQL, HTML, CSS, Vue, Svelte, PowerShell, Bash, Terraform i GraphQL. Wykrywanie odbywa się na podstawie rozszerzeń plików.
-
-Diagnostyka może wykrywać Python, Node.js, npm, Java, .NET, Go, Rust, GCC, Clang, Lua, Ruby, PHP i Git.
-
-## Znane ograniczenia
-
-- Lokalny runtime llama.cpp jest obecnie przygotowany dla Windows x64 CPU; automatyczny dobór backendu CUDA/GPU nie jest jeszcze dostępny.
-- Agent tworzy pełną zawartość plików, a nie zaawansowane patche różnicowe.
-- API musi być zgodne z formatem OpenAI Chat Completions.
-- Aplikacja jest rozwijanym projektem MVP; dostępność funkcji zależy od podłączonego modelu.
+- Agent nie zapisuje zmian bez potwierdzenia.
+- Propozycje agenta są sprawdzane pod kątem niebezpiecznych ścieżek i plików sekretów.
+- Wykonanie narzędzia MCP wymaga osobnego potwierdzenia.
+- Uruchomienie lokalnego serwera MCP również wymaga potwierdzenia.
+- Nie podłączaj nieznanych serwerów MCP: ich narzędzia mogą zmieniać pliki lub działać w innych aplikacjach.
+- Przy lokalnym GGUF rozmowy pozostają na komputerze. Zewnętrzne API otrzymuje wysyłane do niego zapytania.
+- Klucze API są przechowywane lokalnie; nie umieszczaj ich w repozytorium.
 
 ## Testy
 
-Uruchom z katalogu repozytorium:
-
 ```cmd
 python -m pip install -e .
+python -m py_compile main.py
 python -m unittest discover -s tests -v
 ```
 
-## Odinstalowanie
+## Znane ograniczenia
 
-Uruchom `uninstall.ps1` z katalogu repozytorium. Skrypt usuwa prywatne środowisko aplikacji i aliasy komend, ale nie usuwa projektów ani modeli przechowywanych poza katalogiem aplikacji.
+- Chat wykonuje maksymalnie jedno wywołanie MCP na jedną wiadomość użytkownika; kolejne działania można zlecić w następnym kroku.
+- Dostępne narzędzia i ich możliwości zależą od podłączonego serwera MCP.
+- Nie każdy model potrafi poprawnie generować wywołania narzędzi. Model musi stosować się do formatu żądania MCP opisanego przez 321 Code.
+- Lokalny runtime llama.cpp nie dobiera jeszcze automatycznie backendu CUDA.
