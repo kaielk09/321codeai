@@ -26,9 +26,9 @@ Zakładka **Roblox MCP** jest dedykowana połączeniu 321 Code z serwerem MCP dl
 4. Kliknij **Połącz z Roblox Studio**.
 5. U góry zobaczysz status połączenia, a poniżej listę narzędzi serwera.
 
-Obsługiwane są typowe wpisy `mcpServers` zawierające `command` i `args` (opcjonalnie `env`) albo adres `url`. Konfiguracja musi wskazywać jeden serwer Roblox. Połączenie jest sprawdzane przez pobranie listy narzędzi. Przed uruchomieniem lokalnego procesu 321 Code prosi o potwierdzenie.
+Obsługiwane są wpisy `mcpServers` lub `servers` z transportem STDIO (`command`, `args`, opcjonalnie `env`) albo Streamable HTTP (`url`, opcjonalnie `headers`). Dla zdalnego HTTP wymagany jest HTTPS; niezabezpieczony HTTP działa wyłącznie dla localhost. Konfiguracja musi wskazywać jeden serwer Roblox. 321 Code utrzymuje aktywną sesję MCP pomiędzy odczytem narzędzi a ich wywołaniem, zamiast uruchamiać nowy proces dla każdej operacji.
 
-Narzędzia Roblox MCP są udostępniane modelowi w czacie. Każde wywołanie narzędzia wymaga osobnego zatwierdzenia. Działanie zależy od możliwości serwera MCP oraz modelu, który musi poprawnie rozpoznawać żądania narzędzi.
+Narzędzia Roblox MCP są udostępniane modelowi w czacie. Każde wywołanie narzędzia wymaga osobnego zatwierdzenia, a przed wykonaniem 321 Code sprawdza, czy narzędzie istnieje. Po ponownym uruchomieniu programu serwer nie startuje samoczynnie — trzeba ponownie kliknąć Połącz i zatwierdzić uruchomienie. Sekrety w `env` i `headers` są maskowane w oknie potwierdzenia; konfiguracja jest jednak przechowywana lokalnie w pliku ustawień, więc nie umieszczaj w niej haseł, których nie chcesz zapisywać na tym komputerze. Działanie zależy od możliwości serwera MCP oraz modelu, który musi poprawnie rozpoznawać żądania narzędzi.
 
 ## Instalacja
 
@@ -74,7 +74,7 @@ python -m unittest discover -s tests -v
 
 ## Znane ograniczenia
 
-- Chat wykonuje maksymalnie jedno wywołanie MCP na jedną wiadomość użytkownika; kolejne działania można zlecić w następnym kroku. Zakładka MCP w tej wersji służy konkretnie do połączenia z Roblox Studio, a nie do zarządzania wieloma różnymi serwerami.
+- Chat wykonuje maksymalnie jedno wywołanie MCP na jedną wiadomość użytkownika; kolejne działania można zlecić w następnym kroku. Zakładka MCP służy konkretnie do połączenia z Roblox Studio, a nie do zarządzania wieloma różnymi serwerami.
 - Dostępne narzędzia i ich możliwości zależą od podłączonego serwera MCP.
 - Nie każdy model potrafi poprawnie generować wywołania narzędzi. Model musi stosować się do formatu żądania MCP opisanego przez 321 Code.
 - Lokalny runtime llama.cpp nie dobiera jeszcze automatycznie backendu CUDA.
