@@ -1380,7 +1380,15 @@ class MainScreen(Screen):
                 server = {"name": name, "transport": "stdio", "command": raw, "args": args, "enabled": True}
             else:
                 server = {"name": name, "transport": "http", "url": raw, "enabled": True}
-            if not await self.confirm_action(ConfirmScreen(\n                f"Uruchomić i zaufać serwerowi MCP {name}?\\n\\n"\n                + ("Polecenie: " + raw + "\\nArgumenty: " + json.dumps(args, ensure_ascii=False) if transport == "stdio" else "Adres: " + raw)\n                + "\\n\\nSerwer MCP może udostępniać narzędzia zmieniające pliki lub aplikacje."\n            )):\n                return\n            self.query_one("#mcp-status", RichLog).write(f"Sprawdzam połączenie z {name}…")\n            tools = await mcp_list_server_tools(server)
+            confirmation = (
+                f"Uruchomić i zaufać serwerowi MCP {name}?\n\n"
+                + (f"Polecenie: {raw}\nArgumenty: {json.dumps(args, ensure_ascii=False)}"
+                   if transport == "stdio" else f"Adres: {raw}")
+                + "\n\nSerwer MCP może udostępniać narzędzia zmieniające pliki lub aplikacje."
+            )
+            if not await self.confirm_action(ConfirmScreen(confirmation)):
+                return
+            self.query_one("#mcp-status", RichLog).write(f"Sprawdzam połączenie z {name}…")\n            tools = await mcp_list_server_tools(server)
             self.config.setdefault("mcp_servers", []).append(server)
             write_json(CONFIG_FILE, self.config)
             self.query_one("#mcp-server-name", Input).value = ""
