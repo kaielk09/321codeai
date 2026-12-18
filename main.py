@@ -945,7 +945,7 @@ class MainScreen(Screen):
                             yield Static("STATUS POŁĄCZENIA: NIEPOŁĄCZONO", id="roblox-mcp-status", classes="mcp-status")
                             yield Static("KONFIGURACJA ROBLOX MCP · JSON", classes="side-label")
                             yield Static("Wklej tutaj konfigurację JSON otrzymaną od serwera Roblox MCP. 321 Code odczyta z niej komendę, argumenty lub adres serwera.", classes="section-note")
-                            yield TextArea(placeholder="""{
+                            yield TextArea("""{
   "mcpServers": {
     "roblox": {
       "command": "…",
@@ -954,6 +954,7 @@ class MainScreen(Screen):
   }
 }""", id="roblox-mcp-json")
                             with Horizontal():
+                                yield Button("＋ Wklej ze schowka", id="roblox-mcp-paste", tooltip="Wklej skopiowany JSON z Windows")
                                 yield Button("Połącz z Roblox Studio", id="roblox-mcp-connect", variant="primary")
                                 yield Button("Rozłącz", id="roblox-mcp-disconnect")
                             yield Static("NARZĘDZIA ROBLOX MCP", classes="side-label")
@@ -1138,6 +1139,8 @@ class MainScreen(Screen):
             await self.check_active()
         elif action == "run-command":
             await self.run_command()
+        elif action == "roblox-mcp-paste":
+            self.paste_roblox_mcp_json()
         elif action == "roblox-mcp-connect":
             await self.connect_roblox_mcp()
         elif action == "roblox-mcp-disconnect":
@@ -1164,6 +1167,30 @@ class MainScreen(Screen):
             event.button.label = "Wymagaj zatwierdzania: " + ("TAK" if self.config["require_approval"] else "NIE")
         elif action == "save-settings":
             self.save_settings()
+
+    def paste_roblox_mcp_json(self):
+        """Read the user's system clipboard and insert its text into the Roblox MCP editor."""
+        root = None
+        try:
+            import tkinter as tk
+            root = tk.Tk()
+            root.withdraw()
+            clipboard_text = root.clipboard_get()
+            if not clipboard_text.strip():
+                self.notify("Schowek jest pusty.", severity="warning")
+                return
+            editor = self.query_one("#roblox-mcp-json", TextArea)
+            editor.text = clipboard_text
+            editor.focus()
+            self.notify("Wklejono zawartość schowka do pola JSON Roblox MCP.")
+        except Exception as exc:
+            self.notify("Nie udało się odczytać schowka: " + str(exc), severity="error")
+        finally:
+            if root is not None:
+                try:
+                    root.destroy()
+                except Exception:
+                    pass
 
     def pick_files(self):
         paths = self.tk_files()
