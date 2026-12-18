@@ -102,11 +102,12 @@ Skrypt usuwa prywatne środowisko aplikacji i aliasy komend. Nie usuwa folderów
 
 321 Code może łączyć się z serwerami Model Context Protocol (MCP). MCP jest dodatkiem — nie jest wymagany do uruchomienia programu ani do zwykłego czatu.
 
-1. Zainstaluj zależności projektu: `pip install -r requirements.txt`.
-2. Uruchom 321 Code i otwórz zakładkę **MCP / Roblox**.
-3. Dla serwera lokalnego wybierz transport `stdio`, wpisz nazwę, komendę oraz argumenty jako tablicę JSON.
-4. Dla serwera zdalnego wybierz `http` i wpisz jego adres Streamable HTTP.
-5. Kliknij **Połącz i pobierz narzędzia**. Dostępne narzędzia serwera zostaną wyświetlone w panelu.
+1. Zainstaluj zależności podstawowe: `pip install -r requirements.txt`.
+2. Zainstaluj dodatek MCP: `pip install "mcp>=1.2,<2"` (albo `pip install -e ".[mcp]"` z katalogu projektu).
+3. Uruchom 321 Code i otwórz zakładkę **MCP / Roblox**.
+4. Dla serwera lokalnego wybierz transport `stdio`, wpisz nazwę, komendę oraz argumenty jako tablicę JSON.
+5. Dla serwera zdalnego wybierz `http` i wpisz jego adres Streamable HTTP.
+6. Kliknij **Połącz i pobierz narzędzia**. Dostępne narzędzia serwera zostaną wyświetlone w panelu.
 
 Przykładowy format argumentów STDIO: `["-y", "nazwa-pakietu-serwera-mcp"]`.
 
