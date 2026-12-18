@@ -41,6 +41,38 @@ Uruchom środowisko:
 | `321 --doctor` | Pokazuje diagnostykę komputera i instalacji. |
 | `321 --reset-setup` | Ponownie otwiera konfigurator źródła AI. |
 
+
+## Uruchamianie na Androidzie (Termux)
+
+321 Code może działać bezpośrednio w terminalu Termux. Nie potrzebujesz komputera ani osobnego GUI.
+
+1. Zainstaluj aplikację Termux z zaufanego źródła, np. F-Droid lub oficjalnego repozytorium Termux.
+2. Otwórz Termux i wklej:
+
+```bash
+pkg update -y
+pkg install -y git python
+git clone https://github.com/kaielk09/321codeai.git
+cd 321codeai
+bash install-termux.sh
+```
+
+Po pierwszej instalacji uruchamiaj program ponownie poleceniem:
+
+```bash
+cd ~/321codeai
+bash start-termux.sh
+```
+
+Diagnostyka w Termux:
+
+```bash
+bash start-termux.sh --doctor
+```
+
+**Ważne ograniczenia Androida:** interfejs, czat przez API, praca na plikach i agent projektowy działają w terminalu. Wybieranie plików przez okna systemowe Windows jest zastąpione ręcznym wpisywaniem ścieżek, np. `/storage/emulated/0/Download/projekt` (dostęp do pamięci telefonu może wymagać polecenia `termux-setup-storage`). Lokalny silnik GGUF/Hugging Face z obecnej wersji jest dostępny tylko na Windows — w Termux wybierz połączenie API. MCP pozostaje opcjonalnym dodatkiem; serwery STDIO muszą być zgodne z Androidem/Termux.
+
+
 ## Konfiguracja modelu AI
 
 Przy pierwszym uruchomieniu wybierz jedno ze źródeł:
