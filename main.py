@@ -29,7 +29,8 @@ from textual.widgets import (
 )
 
 APP_NAME = "321 Code"
-APP_DIR = Path(os.getenv("LOCALAPPDATA", os.getenv("APPDATA", str(Path.home())))) / "321Code" / "data"
+APP_DATA_ROOT = Path(os.getenv("LOCALAPPDATA") or os.getenv("APPDATA") or os.getenv("XDG_DATA_HOME") or str(Path.home()))
+APP_DIR = APP_DATA_ROOT / "321Code" / "data"
 CONFIG_FILE = APP_DIR / "config.json"
 MODELS_FILE = APP_DIR / "models.json"
 HISTORY_FILE = APP_DIR / "chat_history.json"
@@ -596,6 +597,18 @@ class SetupScreen(ModalScreen[bool]):
 
     def choose_file(self, title="Wybierz plik", filetypes=None):
         try:
+            if os.name != "nt":
+                self.app.notify("W Termux wpisz ścieżkę ręcznie w polu tekstowym.", severity="information")
+                return ""
+            if os.name != "nt":
+                self.notify("W Termux wpisz ścieżkę pliku ręcznie.", severity="information")
+                return ""
+            if os.name != "nt":
+                self.notify("W Termux wpisz ścieżki plików ręcznie.", severity="information")
+                return []
+            if os.name != "nt":
+                self.notify("W Termux wpisz ścieżkę folderu ręcznie.", severity="information")
+                return ""
             import tkinter as tk
             from tkinter import filedialog
             root = tk.Tk()
@@ -614,7 +627,8 @@ class SetupScreen(ModalScreen[bool]):
     def compose(self) -> ComposeResult:
         with Vertical(id="setup-card"):
             yield Static("KONFIGURACJA MODELU", id="setup-title")
-            yield Static("Wybierz lokalny plik GGUF albo pobierz go z Hugging Face. Silnik lokalny skonfiguruje się automatycznie.", id="setup-subtitle")
+            mobile_or_linux = os.name != "nt"
+            yield Static("Na Termux/Linux skonfiguruj API. Lokalny silnik GGUF jest obecnie dostępny tylko na Windows.", id="setup-subtitle")
             yield Button("321 CODE AI • BETA — NIEDOSTĘPNE", id="beta-321-ai", disabled=True)
             yield Static("Model będzie objęty limitami tokenów. Obecnie nie można go wybrać — funkcja jest w fazie beta.", classes="hint")
             with TabbedContent(initial="local-tab"):
@@ -622,9 +636,9 @@ class SetupScreen(ModalScreen[bool]):
                     yield Label("Ścieżka do pliku modelu .gguf", classes="field-label")
                     with Horizontal():
                         yield Input(placeholder=r"C:\Models\model.gguf", id="local-model")
-                        yield Button("[ + ]", id="browse-local-model", tooltip="Wybierz plik GGUF z folderu")
-                    yield Static("Aplikacja przygotuje lokalny silnik llama.cpp. Model będzie działał na tym komputerze.", classes="hint")
-                    yield Button("TESTUJ MODEL I POŁĄCZ", id="test-local", variant="primary")
+                        yield Button("[ + ]", id="browse-local-model", tooltip="Wybierz plik GGUF z folderu", disabled=mobile_or_linux)
+                    yield Static("Lokalny GGUF: tylko Windows w tej wersji. Na Termux użyj zakładki API.", classes="hint")
+                    yield Button("TESTUJ MODEL I POŁĄCZ", id="test-local", variant="primary", disabled=mobile_or_linux)
                 with TabPane("2 • API", id="api-tab"):
                     yield Label("Nazwa połączenia", classes="field-label")
                     yield Input(placeholder="Moje API", id="api-name")
@@ -642,8 +656,8 @@ class SetupScreen(ModalScreen[bool]):
                     yield Input(placeholder="model-Q4_K_M.gguf", id="hf-file")
                     yield Label("Token Hugging Face (tylko dla modeli z ograniczonym dostępem)", classes="field-label")
                     yield Input(placeholder="Token Hugging Face", password=True, id="hf-token")
-                    yield Static("Po pobraniu pliku GGUF aplikacja uruchomi model lokalnie. Pobieranie zależy od rozmiaru pliku.", classes="hint")
-                    yield Button("POBIERZ, TESTUJ I POŁĄCZ", id="test-hf", variant="primary")
+                    yield Static("Pobieranie i uruchamianie GGUF przez ten instalator jest dostępne tylko na Windows.", classes="hint")
+                    yield Button("POBIERZ, TESTUJ I POŁĄCZ", id="test-hf", variant="primary", disabled=mobile_or_linux)
             yield Static("Status: wybierz model, z którym chcesz rozmawiać.", id="setup-status")
             yield Button("ANULUJ", id="cancel-setup", variant="default")
 
@@ -892,7 +906,7 @@ class MainScreen(Screen):
                             yield RichLog(id="terminal-output", wrap=True, markup=False)
                         with Vertical(id="settings-view"):
                             yield Static("USTAWIENIA I SPRZĘT", classes="hero")
-                            yield Static("321 Code działa w terminalu CMD. Wykrywa sprzęt i dostępne narzędzia programistyczne na tym komputerze.", classes="hint")
+                            yield Static("321 Code działa w " + ("Windows CMD" if os.name == "nt" else "Linux / Termux") + ". Wykrywa dostępne narzędzia programistyczne.", classes="hint")
                             yield Static("Skanowanie konfiguracji komputera…", id="system-profile")
                             yield Label("Maksymalna liczba plików na zadanie")
                             yield Input(value=str(self.config.get("max_files", 20)), id="max-files")
@@ -1456,6 +1470,7 @@ class MainScreen(Screen):
             "git log -5 --oneline": ["git", "log", "-5", "--oneline"],
             "python --version": [sys.executable, "--version"],
             "py --version": ["py", "--version"],
+            "ls -la": ["ls", "-la"],
         }
         if command not in allowed and command != "dir":
             self.notify("Komenda zablokowana. Dozwolone są tylko komendy z listy diagnostycznej.", severity="warning")
@@ -1891,7 +1906,7 @@ class MainApp(App):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="321", description="321 Code — uniwersalne środowisko AI w terminalu CMD")
+    parser = argparse.ArgumentParser(prog="321", description="321 Code — środowisko AI w Windows CMD i terminalach Linux/Termux")
     parser.add_argument("command", nargs="?", help="wpisz CODE, aby uruchomić środowisko")
     parser.add_argument("--version", action="version", version="321 Code 1.0.0")
     parser.add_argument("--reset-setup", action="store_true", help="ponownie otwórz konfigurator AI")
@@ -1909,8 +1924,8 @@ def main():
         print(format_system_profile(detect_system_profile()))
         print(f"\nFolder konfiguracji: {CONFIG_FILE}")
         print(f"Konfiguracja istnieje: {'tak' if CONFIG_FILE.exists() else 'nie'}")
-        print("Interfejs: terminal CMD / Textual")
-        print("Silnik lokalny: llama.cpp Windows x64 CPU")
+        print("Interfejs: Textual • " + ("Windows CMD" if os.name == "nt" else "Linux / Termux"))
+        print("Silnik lokalny: llama.cpp Windows x64 CPU" if os.name == "nt" else "Silnik lokalny GGUF: niedostępny w tej wersji; użyj API")
         print("Obsługa CUDA/GPU w lokalnym silniku: jeszcze niedostępna")
         return
     MainApp().run()
