@@ -1,6 +1,6 @@
 # 321 Code
 
-**321 Code** to uniwersalne środowisko programistyczne AI działające bezpośrednio w terminalu Windows CMD. Łączy czat z modelem, pracę na plikach projektu, agenta programistycznego, edytor kodu i diagnostykę komputera — w jednym, czarno-fioletowym interfejsie.
+**321 Code** to uniwersalne środowisko programistyczne AI działające w terminalu Windows CMD oraz Android Termux. Łączy czat z modelem, pracę na plikach projektu, agenta programistycznego, edytor kodu i diagnostykę komputera — w jednym, czarno-fioletowym interfejsie.
 
 > **Dla kogo?** Dla programistów, osób uczących się programowania, hobbystów i zespołów. Każdy użytkownik konfiguruje własny model, folder projektu i ustawienia.
 
@@ -108,12 +108,12 @@ Wykrywanie języków odbywa się na podstawie rozszerzeń plików. Repozytorium 
 
 Polecenie `321 --doctor` wyświetla profil systemu oraz wykryte narzędzia, np. Python, Node.js, Java, .NET, Go, Rust, GCC, Lua i Git.
 
-- **System:** Windows.
-- **Interfejs:** terminal CMD z TUI opartym na Textual.
+- **System:** Windows lub Android przez Termux (Linux).
+- **Interfejs:** terminal tekstowy oparty na Textual.
 - **Python:** 3.10 lub nowszy.
-- **Lokalne modele:** GGUF przez llama.cpp Windows x64 CPU.
+- **Lokalne modele:** GGUF przez llama.cpp Windows x64 CPU; na Termux w tej wersji użyj API.
 
-Wykrywanie karty graficznej jest dostępne w diagnostyce, ale automatyczny dobór silnika CUDA/GPU nie jest jeszcze zaimplementowany. Obecny lokalny runtime korzysta z CPU. Obsługa Linux i macOS nie jest jeszcze gotowa.
+Wykrywanie karty graficznej jest dostępne w diagnostyce, ale automatyczny dobór silnika CUDA/GPU nie jest jeszcze zaimplementowany. Obecny lokalny runtime korzysta z CPU. Obsługa Android Termux jest dostępna dla czatu API, pracy na plikach i agenta. macOS nie jest jeszcze oficjalnie obsługiwany.
 
 ## Aktualne ograniczenia
 
