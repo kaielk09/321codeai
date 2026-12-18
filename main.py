@@ -1850,14 +1850,13 @@ class MainApp(App):
         background: #120b1d;
         padding: 2 3;
     }
-    @media (max-width: 100) {
-        #shell { padding: 0; }
-        #sidebar { width: 19; min-width: 17; padding: 0; }
-        #content-area { padding-left: 0; }
-        ContentSwitcher > Vertical { padding: 1; }
-        #chat-actions Button { min-width: 9; padding: 0 1; }
-        #send-chat { width: 13; min-width: 13; }
-    }
+    /* Compact terminal layout: compatible with Textual 1.x (no @media rules). */
+    #shell { padding: 0; }
+    #sidebar { width: 19; min-width: 17; padding: 0; }
+    #content-area { padding-left: 0; }
+    ContentSwitcher > Vertical { padding: 1; }
+    #chat-actions Button { min-width: 9; padding: 0 1; }
+    #send-chat { width: 13; min-width: 13; }
     """
 
     def __init__(self):
