@@ -102,14 +102,27 @@ Skrypt usuwa prywatne środowisko aplikacji i aliasy komend. Nie usuwa folderów
 
 321 Code może łączyć się z serwerami Model Context Protocol (MCP). MCP jest dodatkiem — nie jest wymagany do uruchomienia programu ani do zwykłego czatu.
 
-1. Zainstaluj zależności podstawowe: `pip install -r requirements.txt`.
-2. Zainstaluj dodatek MCP: `pip install "mcp>=1.2,<2"` (albo `pip install -e ".[mcp]"` z katalogu projektu).
-3. Uruchom 321 Code i otwórz zakładkę **MCP / Roblox**.
-4. Dla serwera lokalnego wybierz transport `stdio`, wpisz nazwę, komendę oraz argumenty jako tablicę JSON.
-5. Dla serwera zdalnego wybierz `http` i wpisz jego adres Streamable HTTP.
-6. Kliknij **Połącz i pobierz narzędzia**. Dostępne narzędzia serwera zostaną wyświetlone w panelu.
+1. Zainstaluj podstawowe zależności: `pip install -r requirements.txt`.
+2. Tylko jeśli chcesz używać MCP, doinstaluj je: `pip install "mcp>=1.2,<2"` (albo `pip install -e ".[mcp]"`). MCP nie jest zależnością podstawową.
+3. Skopiuj `mcp_servers.example.json` do `mcp_servers.json` i wpisz konfigurację serwera.
+4. Uruchom 321 Code, otwórz **MCP / Roblox**, wskaż plik JSON i kliknij **Wczytaj JSON i połącz serwery**.
+5. Dostępne narzędzia zostaną wyświetlone w panelu. Możesz też nadal dodać pojedynczy serwer ręcznie.
 
-Przykładowy format argumentów STDIO: `["-y", "nazwa-pakietu-serwera-mcp"]`.
+Przykład konfiguracji STDIO:
+
+```json
+{
+  "mcpServers": {
+    "roblox-studio": {
+      "command": "npx",
+      "args": ["-y", "NAZWA_PAKIETU_SERWERA_MCP"],
+      "env": {}
+    }
+  }
+}
+```
+
+Dla serwera Streamable HTTP użyj zamiast `command` i `args` pola `url`, np. `"url": "http://127.0.0.1:3000/mcp"`, opcjonalnie z `headers`.
 
 **Roblox:** wpisz dane serwera MCP przeznaczonego do Roblox Studio. 321 Code nie instaluje automatycznie nieznanych serwerów Roblox ani nie zakłada, że każdy serwer MCP obsługuje Roblox.
 
