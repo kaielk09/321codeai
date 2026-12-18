@@ -597,6 +597,590 @@ class SetupScreen(ModalScreen[bool]):
 
     def choose_file(self, title="Wybierz plik", filetypes=None):
         if os.name != "nt":
+            self.app.notify("W Termux wpisz ścieżkę ręcznie w polu tekstowym.", severity="information")
+            return ""
+        try:
+            import tkinter as tk
+            from tkinter import filedialog
+            root = tk.Tk()
+            root.withdraw()
+            root.attributes("-topmost", True)
+            path = filedialog.askopenfilename(title=title, filetypes=filetypes or [("Wszystkie pliki", "*.*")])
+            root.destroy()
+            return path
+        except Exception as exc:
+            self.app.notify(f"Błąd wyboru pliku: {exc}", severity="error")
+            return ""
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="setup-card"):
+            yield Static("KONFIGURACJA MODELU", id="setup-title")
+            mobile_or_linux = os.name != "nt"
+            yield Static("Na Termux/Linux skonfiguruj API. Lokalny silnik GGUF jest obecnie dostępny tylko na Windows.", id="setup-subtitle")
+            yield Button("321 CODE AI • BETA — NIEDOSTĘPNE", id="beta-321-ai", disabled=True)
+            yield Static("Model będzie objęty limitami tokenów. Obecnie nie można go wybrać — funkcja jest w fazie beta.", classes="hint")
+            with TabbedContent(initial="local-tab"):
+                with TabPane("1 • Plik lokalny", id="local-tab"):
+                    yield Label("Ścieżka do pliku modelu .gguf", classes="field-label")
+                    with Horizontal():
+                        yield Input(placeholder=r"C:\Models\model.gguf", id="local-model")
+                        yield Button("[ + ]", id="browse-local-model", tooltip="Wybierz plik GGUF z folderu", disabled=mobile_or_linux)
+                    yield Static("Lokalny GGUF: tylko Windows w tej wersji. Na Termux użyj zakładki API.", classes="hint")
+                    yield Button("TESTUJ MODEL I POŁĄCZ", id="test-local", variant="primary", disabled=mobile_or_linux)
+                with TabPane("2 • API", id="api-tab"):
+                    yield Label("Nazwa połączenia", classes="field-label")
+                    yield Input(placeholder="Moje API", id="api-name")
+                    yield Label("Adres bazowy API (np. https://.../v1)", classes="field-label")
+                    yield Input(placeholder="https://api.example.com/v1", id="api-url")
+                    yield Label("Nazwa modelu", classes="field-label")
+                    yield Input(placeholder="nazwa-modelu", id="api-model")
+                    yield Label("Klucz API (opcjonalnie)", classes="field-label")
+                    yield Input(placeholder="Wklej klucz API", password=True, id="api-key")
+                    yield Button("TESTUJ API I POŁĄCZ", id="test-api", variant="primary")
+                with TabPane("3 • Hugging Face", id="hf-tab"):
+                    yield Label("Link do repozytorium lub pliku modelu", classes="field-label")
+                    yield Input(placeholder="https://huggingface.co/owner/model", id="hf-link")
+                    yield Label("Nazwa pliku GGUF (jeśli repo ma kilka)", classes="field-label")
+                    yield Input(placeholder="model-Q4_K_M.gguf", id="hf-file")
+                    yield Label("Token Hugging Face (tylko dla modeli z ograniczonym dostępem)", classes="field-label")
+                    yield Input(placeholder="Token Hugging Face", password=True, id="hf-token")
+                    yield Static("Pobieranie i uruchamianie GGUF przez ten instalator jest dostępne tylko na Windows.", classes="hint")
+                    yield Button("POBIERZ, TESTUJ I POŁĄCZ", id="test-hf", variant="primary", disabled=mobile_or_linux)
+            yield Static("Status: wybierz model, z którym chcesz rozmawiać.", id="setup-status")
+            yield Button("ANULUJ", id="cancel-setup", variant="default")
+
+    async def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "cancel-setup":
+            self.dismiss(False)
+        elif event.button.id == "browse-local-model":
+            path = self.choose_file("Wybierz model GGUF", [("Modele GGUF", "*.gguf"), ("Wszystkie pliki", "*.*")])
+            if path:
+                self.query_one("#local-model", Input).value = path
+        elif event.button.id == "test-api":
+            await self.run_api_test()
+        elif event.button.id == "test-hf":
+            await self.run_hf_test()
+
+    def status(self, message: str, good: bool = False):
+        label = self.query_one("#setup-status", Static)
+        label.update(("✓ " if good else "⚠ ") + message)
+
+    @on(Button.Pressed, "#test-local")
+    async def handle_test_local(self, event: Button.Pressed) -> None:
+        event.stop()
+        await self.run_local_test()
+
+    async def run_local_test(self):
+        model = self.query_one("#local-model", Input).value.strip()
+        button = self.query_one("#test-local", Button)
+        if not model:
+            self.status("Najpierw wybierz plik GGUF przyciskiem [+] albo wpisz jego ścieżkę.")
+            self.app.notify("Nie wybrano pliku GGUF.", severity="warning")
+            return
+        if not Path(model).expanduser().is_file():
+            self.status("Nie znaleziono pliku: " + model)
+            self.app.notify("Sprawdź ścieżkę do pliku GGUF.", severity="error")
+            return
+        button.disabled = True
+        button.label = "SPRAWDZANIE…"
+        self.status("Krok 1/3: sprawdzam plik GGUF…")
+        try:
+            self.status("Krok 2/3: przygotowuję lokalny silnik llama.cpp. Pierwsze uruchomienie może pobierać pliki…")
+            process, answer = await asyncio.to_thread(start_and_check_local, model, "")
+            self.pending_process = process
+            server_path = await asyncio.to_thread(ensure_llama_runtime)
+            self.config.update({
+                "source": "local", "model": "local-model", "connection_name": Path(model).stem, "base_url": "http://127.0.0.1:8080/v1",
+                "api_key": "", "model_path": model, "llama_server": str(server_path), "connection_ok": True
+            })
+            models = read_json(MODELS_FILE, [])
+            if not any(item.get("path") == model for item in models):
+                models.append({"name": Path(model).stem, "path": model, "source": "local"})
+                write_json(MODELS_FILE, models)
+            write_json(CONFIG_FILE, self.config)
+            self.status("Gotowe! Model odpowiedział: " + answer[:100].replace("\n", " "), True)
+            self.dismiss(True)
+        except Exception as exc:
+            message = str(exc)
+            self.status("Nie udało się połączyć: " + message)
+            self.app.notify("Test modelu nieudany: " + message[:180], severity="error", timeout=12)
+        finally:
+            if self.is_mounted:
+                button.disabled = False
+                button.label = "TESTUJ MODEL I POŁĄCZ"
+
+    async def run_api_test(self):
+        name = self.query_one("#api-name", Input).value.strip() or "Custom API"
+        url = self.query_one("#api-url", Input).value.strip()
+        model = self.query_one("#api-model", Input).value.strip()
+        key = self.query_one("#api-key", Input).value.strip()
+        if not url or not model:
+            self.status("Podaj Base URL oraz nazwę modelu.")
+            return
+        self.status("Testuję API (limit 90 s)…")
+        try:
+            answer = await asyncio.to_thread(check_api, url, model, key)
+            self.config.update({
+                "source": "api", "connection_name": name, "base_url": url,
+                "model": model, "api_key": key, "model_path": "",
+                "connection_ok": True
+            })
+            write_json(CONFIG_FILE, self.config)
+            self.status("API działa i model odpowiedział. " + answer[:100].replace("\n", " "), True)
+            self.dismiss(True)
+        except Exception as exc:
+            self.status("Test API nieudany: " + str(exc))
+
+    async def run_hf_test(self):
+        link = self.query_one("#hf-link", Input).value.strip()
+        filename = self.query_one("#hf-file", Input).value.strip()
+        token = self.query_one("#hf-token", Input).value.strip()
+        if not link:
+            self.status("Podaj link do repozytorium Hugging Face.")
+            return
+        self.status("Sprawdzam repozytorium i pobieram model. To może potrwać…")
+        try:
+            model_path = await asyncio.to_thread(download_hf_gguf, link, filename, token)
+            process, answer = await asyncio.to_thread(start_and_check_local, str(model_path), "")
+            self.pending_process = process
+            repo, _ = parse_hf_link(link)
+            self.config.update({
+                "source": "huggingface", "hf_repo": repo, "connection_name": Path(model_path).stem, "model": "local-model",
+                "base_url": "http://127.0.0.1:8080/v1", "api_key": "",
+                "model_path": str(model_path), "llama_server": str(ensure_llama_runtime()), "connection_ok": True
+            })
+            models = read_json(MODELS_FILE, [])
+            if not any(item.get("path") == str(model_path) for item in models):
+                models.append({"name": Path(model_path).stem, "path": str(model_path), "source": "huggingface"})
+                write_json(MODELS_FILE, models)
+            write_json(CONFIG_FILE, self.config)
+            self.status("Pobrano GGUF. Lokalny model działa i przeszedł test. " + answer[:90].replace("\n", " "), True)
+            self.dismiss(True)
+        except Exception as exc:
+            self.status("Błąd Hugging Face lub uruchamiania modelu: " + str(exc))
+
+
+class ConfirmScreen(ModalScreen[bool]):
+    CSS = """
+    ConfirmScreen { align: center middle; background: #08060dcc; }
+    #confirm-box { width: 64; border: round #7544a8; background: #100b18; padding: 2; }
+    """
+    def __init__(self, message: str):
+        super().__init__()
+        self.message = message
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="confirm-box"):
+            yield Static(self.message)
+            with Horizontal():
+                yield Button("Anuluj", id="no")
+                yield Button("Zatwierdź", id="yes", variant="primary")
+
+    def on_button_pressed(self, event: Button.Pressed):
+        self.dismiss(event.button.id == "yes")
+
+
+class MainScreen(Screen):
+    BINDINGS = [("ctrl+q", "app.quit", "Quit")]
+    def __init__(self, config: dict):
+        super().__init__()
+        self.config = config
+        self.messages: list[dict] = load_chat_history()
+        self.attachments: list[str] = []
+        self.pending_agent_changes: list[dict] = []
+        self.system_profile = None
+        self.mcp_manager = MCPManager()
+
+    async def on_mount(self):
+        self.system_profile = await asyncio.to_thread(detect_system_profile)
+        self.query_one("#system-profile", Static).update(format_system_profile(self.system_profile))
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="shell"):
+            with Horizontal(id="brandbar"):
+                yield Static("[b #d9b8ff]321[/] [bold #f2eaff]CODE[/]  [#9a88ac]AI WORKSPACE[/]", markup=True)
+                source_label = "LOKALNY" if self.config.get("source") in ("local", "huggingface") else "API"
+                yield Static(f"●  {source_label}  •  {model_display_name(self.config)[:28]}", id="connection-status")
+            with Horizontal(id="workspace-layout"):
+                with Vertical(id="sidebar"):
+                    yield Static("NAWIGACJA", classes="side-label")
+                    yield Button("✦  Czat", id="nav-chat", classes="nav-button active")
+                    yield Button("◈  Agent", id="nav-agent", classes="nav-button")
+                    yield Button("</>  Edytor kodu", id="nav-code", classes="nav-button")
+                    yield Button("▣  Projekty", id="nav-projects", classes="nav-button")
+                    yield Button("◉  Modele", id="nav-models", classes="nav-button")
+                    yield Static("USTAWIENIA", classes="side-label")
+                    yield Button("⇄  Połączenie API", id="nav-api", classes="nav-button")
+                    yield Button("⌘  Terminal", id="nav-terminal", classes="nav-button")
+                    yield Button("⚙  Ustawienia", id="nav-settings", classes="nav-button")
+                    yield Button("☷  Historia", id="nav-history", classes="nav-button")
+                    yield Button("🔌  MCP / Roblox", id="nav-mcp", classes="nav-button")
+                    yield Static("LOCAL WORKSPACE", id="side-footer")
+                with Vertical(id="content-area"):
+                    with ContentSwitcher(initial="chat-view", id="workspace"):
+                        with Vertical(id="chat-view"):
+                            with Vertical(id="chat-layout"):
+                                yield Static("ROZMOWA Z MODELEM", classes="hero")
+                                yield Static("Połączenie: " + model_display_name(self.config), id="chat-model")
+                                yield RichLog(id="chat-log", wrap=True, markup=True, highlight=True)
+                                yield Static("Brak załączników", id="attachment-list")
+                                with Horizontal(id="chat-actions"):
+                                    yield Button("＋ Dodaj pliki", id="attach-files")
+                                    yield Button("＋ Dodaj folder", id="attach-folder")
+                                    yield Button("Wyczyść pliki", id="clear-attachments")
+                                    yield Button("Nowy czat", id="clear-chat")
+                                with Horizontal(id="chat-input-row"):
+                                    yield Input(placeholder="Napisz, co mam wyjaśnić, stworzyć lub naprawić…", id="chat-input")
+                                    yield Button("WYŚLIJ ↗", id="send-chat", variant="primary")
+                                yield Static("Załączone pliki są używane do analizy. Wygenerowany kod nie jest uruchamiany automatycznie.", classes="hint")
+                        with Vertical(id="agent-view"):
+                            yield Static("AGENT PROGRAMISTYCZNY", classes="hero")
+                            yield Static("Lokalny agent projektowy • analiza → propozycja → zatwierdzenie", classes="subhero")
+                            yield Static("Agent czyta pliki projektu i przygotowuje zmiany. Nic nie zapisze bez Twojego zatwierdzenia. Nie uruchamia wygenerowanego kodu.", classes="hint")
+                            yield Input(placeholder="Opisz zadanie, np. napraw błędy i dodaj obsługę konfiguracji", id="agent-task")
+                            with Horizontal():
+                                yield Button("ANALIZUJ I PRZYGOTUJ ZMIANY", id="run-agent", variant="primary")
+                                yield Button("ZASTOSUJ ZATWIERDZONE ZMIANY", id="apply-agent", disabled=True)
+                            yield RichLog(id="agent-log", wrap=True, markup=True, highlight=True)
+                            yield Static(f"Limit plików: {self.config.get('max_files', 20)} • Limit akcji: {self.config.get('max_actions', 50)} • Zatwierdzanie: wymagane", classes="hint")
+                        with Vertical(id="code-view"):
+                            yield Static("EDYTOR KODU", classes="hero")
+                            with Horizontal():
+                                yield Input(placeholder="Ścieżka do istniejącego pliku (opcjonalnie)", id="code-open-path")
+                                yield Button("[ + ]", id="browse-code-file", tooltip="Wybierz plik z folderu")
+                            with Horizontal():
+                                yield Button("Otwórz plik", id="load-code")
+                                yield Input(placeholder="Nowa nazwa pliku (np. main.py)", id="code-filename")
+                            yield TextArea("# Otwórz plik projektu lub wklej kod", id="code-editor", language="python")
+                            yield Button("Zapisz w projekcie", id="save-code", variant="primary")
+                            yield Static("Przejrzyj kod przed jego uruchomieniem.", classes="hint")
+                        with Vertical(id="projects-view"):
+                            yield Static("PROJEKTY", classes="hero")
+                            yield Input(value=self.config.get("project_dir", ""), placeholder="Ścieżka do folderu projektu", id="project-path")
+                            with Horizontal():
+                                yield Button("Wybierz folder", id="choose-project", variant="primary")
+                                yield Button("Odśwież pliki", id="refresh-project")
+                            yield RichLog(id="project-files", wrap=True, markup=True)
+                        with Vertical(id="models-view"):
+                            yield Static("BIBLIOTEKA MODELI", classes="hero")
+                            yield Static("Modele GGUF zapisane na tym urządzeniu")
+                            yield RichLog(id="model-list", wrap=True, markup=True)
+                            with Horizontal():
+                                yield Input(placeholder="Ścieżka do pliku .gguf", id="model-path")
+                                yield Button("[ + ]", id="browse-gguf", tooltip="Wybierz plik GGUF z folderu")
+                            with Horizontal():
+                                yield Button("Dodaj GGUF", id="import-gguf", variant="primary")
+                                yield Button("Testuj aktywny model", id="check-active")
+                        with Vertical(id="api-view"):
+                            yield Static("POŁĄCZENIE API", classes="hero")
+                            yield Static("Skonfiguruj zgodne z OpenAI API. Klucz jest przechowywany lokalnie na tym komputerze.", classes="hint")
+                            yield Label("Nazwa połączenia")
+                            yield Input(value=self.config.get("connection_name", "Custom API"), id="manage-api-name")
+                            yield Label("Adres bazowy (Base URL)")
+                            yield Input(value=self.config.get("base_url", ""), id="manage-api-url")
+                            yield Label("Model")
+                            yield Input(value=self.config.get("model", ""), id="manage-api-model")
+                            yield Label("Klucz API")
+                            yield Input(value=self.config.get("api_key", ""), password=True, id="manage-api-key")
+                            with Horizontal():
+                                yield Button("Test połączenia (90 s)", id="manage-api-test", variant="primary")
+                                yield Button("Zapisz API", id="manage-api-save")
+                            yield Static("Test wysyła krótkie zapytanie do wybranego modelu (limit 90 s).", classes="hint")
+                        with Vertical(id="terminal-view"):
+                            yield Static("TERMINAL", classes="hero")
+                            yield Static("Dostępna jest ograniczona lista bezpiecznych komend diagnostycznych.")
+                            yield Input(placeholder="git status / git log -5 --oneline / python --version / dir", id="terminal-command")
+                            yield Button("Uruchom dozwoloną komendę", id="run-command", variant="primary")
+                            yield RichLog(id="terminal-output", wrap=True, markup=False)
+                        with Vertical(id="settings-view"):
+                            yield Static("USTAWIENIA I SPRZĘT", classes="hero")
+                            yield Static("321 Code działa w " + ("Windows CMD" if os.name == "nt" else "Linux / Termux") + ". Wykrywa dostępne narzędzia programistyczne.", classes="hint")
+                            yield Static("Skanowanie konfiguracji komputera…", id="system-profile")
+                            yield Label("Maksymalna liczba plików na zadanie")
+                            yield Input(value=str(self.config.get("max_files", 20)), id="max-files")
+                            yield Label("Maksymalna liczba akcji na zadanie")
+                            yield Input(value=str(self.config.get("max_actions", 50)), id="max-actions")
+                            yield Button("Wymagaj zatwierdzania: TAK", id="toggle-approval")
+                            yield Button("Zapisz ustawienia", id="save-settings", variant="primary")
+                        with Vertical(id="history-view"):
+                            yield Static("HISTORIA CZATÓW", classes="hero")
+                            yield Static("Historia jest zapisywana lokalnie. Zachowywanych jest maksymalnie 80 ostatnich wiadomości.")
+                            yield RichLog(id="history-log", wrap=True, markup=True)
+                        with Vertical(id="mcp-view"):
+                            yield Static("MCP • DODATEK 321 CODE", classes="hero")
+                            yield Static("Opcjonalne połączenia z serwerami MCP. Szczególnie przydatne do narzędzi Roblox Studio, ale możesz dodać też inne serwery.", classes="hint")
+                            yield Label("Plik konfiguracji JSON (format mcpServers)")
+                            yield Input(value=str(APP_DIR / "mcp_servers.json"), id="mcp-config-path")
+                            yield Button("WCZYTAJ JSON I POŁĄCZ SERWERY", id="mcp-load-json", variant="primary")
+                            yield Label("Lub dodaj pojedynczy serwer ręcznie")
+                            yield Label("Nazwa połączenia")
+                            yield Input(placeholder="Roblox Studio", id="mcp-name")
+                            yield Label("Transport: stdio lub http")
+                            yield Input(value="stdio", placeholder="stdio / http", id="mcp-transport")
+                            yield Label("Komenda serwera (stdio)")
+                            yield Input(placeholder="npx / python / node", id="mcp-command")
+                            yield Label("Argumenty komendy jako JSON (stdio)")
+                            yield Input(placeholder='["-y", "nazwa-pakietu-mcp"]', id="mcp-args")
+                            yield Label("Adres serwera (HTTP)")
+                            yield Input(placeholder="http://127.0.0.1:3000/mcp", id="mcp-url")
+                            with Horizontal():
+                                yield Button("POŁĄCZ I POBIERZ NARZĘDZIA", id="mcp-connect", variant="primary")
+                                yield Button("ROZŁĄCZ", id="mcp-disconnect")
+                            yield RichLog(id="mcp-log", wrap=True, markup=True)
+                            yield Static("Bezpieczeństwo: połączenie nie uruchamia automatycznie narzędzi. Sprawdź serwer i jego uprawnienia przed użyciem.", classes="hint")
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        self.run_worker(self.handle_input_submitted(event), name="input-submitted", exclusive=False)
+
+    async def handle_input_submitted(self, event: Input.Submitted) -> None:
+        if event.input.id == "chat-input":
+            await self.send_chat()
+        elif event.input.id == "terminal-command":
+            await self.run_command()
+
+    def on_mount(self):
+        self.refresh_models()
+        self.refresh_project()
+        chat_log = self.query_one("#chat-log", RichLog)
+        history_log = self.query_one("#history-log", RichLog)
+        if self.messages:
+            chat_log.write("[bold #c9a5f1]MODEL[/]  Przywrócono poprzednią rozmowę.")
+            for item in self.messages:
+                role = item["role"]
+                title = "TY" if role == "user" else "MODEL · " + model_display_name(self.config)
+                color = "#d8b8ff" if role == "user" else "#c7a2f1"
+                chat_log.write(f"\n[bold {color}]{title}[/]\n{item['content']}")
+                history_log.write(f"[bold {color}]{title}[/]\n{item['content'][:1200]}")
+        else:
+            chat_log.write("[bold #c9a5f1]MODEL[/]  Połączenie gotowe. Napisz do wybranego modelu.")
+            history_log.write("Brak zapisanej rozmowy.")
+
+    def refresh_models(self):
+        log = self.query_one("#model-list", RichLog)
+        log.clear()
+        models = read_json(MODELS_FILE, [])
+        if not models:
+            log.write("Nie dodano jeszcze żadnych modeli GGUF.")
+        for item in models:
+            active = "  [green]ACTIVE[/]" if item.get("path") == self.config.get("model_path") else ""
+            log.write(f"[#d3b3f5]{item.get('name','GGUF')}[/]{active}\n{item.get('path','')}")
+
+    def refresh_project(self):
+        log = self.query_one("#project-files", RichLog)
+        log.clear()
+        path = Path(self.query_one("#project-path", Input).value.strip())
+        if not path.is_dir():
+            log.write("Wybierz prawidłowy folder projektu, aby wyświetlić pliki.")
+            return
+        ignored = {".git", ".venv", "venv", "__pycache__", "node_modules", "dist", "build"}
+        shown = 0
+        languages = detect_project_languages(path)
+        if languages:
+            summary = " • ".join(f"{name}: {count}" for name, count in list(languages.items())[:10])
+            log.write("[bold #d8b8ff]WYKRYTE TECHNOLOGIE[/] " + summary)
+        else:
+            log.write("[bold #d8b8ff]WYKRYTE TECHNOLOGIE[/] Nie rozpoznano jeszcze języków źródłowych.")
+        log.write("")
+        for current, dirs, files in os.walk(path):
+            dirs[:] = sorted(d for d in dirs if d not in ignored)
+            depth = len(Path(current).relative_to(path).parts)
+            if depth >= 4:
+                dirs[:] = []
+            for name in sorted(dirs):
+                rel = (Path(current) / name).relative_to(path)
+                log.write("📁 " + str(rel) + "/")
+                shown += 1
+                if shown >= 250:
+                    log.write("… listing limited to 250 entries")
+                    return
+            for name in sorted(files):
+                rel = (Path(current) / name).relative_to(path)
+                log.write("📄 " + str(rel))
+                shown += 1
+                if shown >= 250:
+                    log.write("… listing limited to 250 entries")
+                    return
+
+    async def load_mcp_json(self):
+        log = self.query_one("#mcp-log", RichLog)
+        path_text = self.query_one("#mcp-config-path", Input).value.strip()
+        if not path_text:
+            self.notify("Wskaż plik mcp_servers.json.", severity="warning")
+            return
+        path = Path(path_text).expanduser()
+        try:
+            if not path.is_file():
+                raise MCPError(f"Nie znaleziono pliku JSON: {path}")
+            try:
+                config = json.loads(path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                raise MCPError(f"Błąd JSON w wierszu {exc.lineno}, kolumna {exc.colno}: {exc.msg}") from exc
+            log.write(f"[bold #d8b8ff]WCZYTANO KONFIGURACJĘ:[/] {path}")
+            connected = await self.mcp_manager.connect_config(config)
+            for name, tools in connected.items():
+                log.write(f"[bold #b9f28b]POŁĄCZONO:[/] {name} • narzędzia: {len(tools)}")
+                for item in tools:
+                    function = item["function"]
+                    log.write(f"[#d8b8ff]{function['name']}[/] — {function.get('description','')}")
+            self.notify(f"Połączono serwery MCP: {len(connected)}")
+        except Exception as exc:
+            log.write(f"[bold red]BŁĄD JSON/MCP:[/] {exc}")
+            self.notify(str(exc)[:180], severity="error", timeout=10)
+
+    async def connect_mcp_server(self):
+        log = self.query_one("#mcp-log", RichLog)
+        name = self.query_one("#mcp-name", Input).value.strip()
+        transport = self.query_one("#mcp-transport", Input).value.strip().lower()
+        try:
+            if transport == "stdio":
+                command = self.query_one("#mcp-command", Input).value.strip()
+                raw_args = self.query_one("#mcp-args", Input).value.strip() or "[]"
+                args = json.loads(raw_args)
+                if not isinstance(args, list) or not all(isinstance(item, str) for item in args):
+                    raise MCPError("Argumenty muszą być tablicą tekstów JSON.")
+                tools = await self.mcp_manager.connect_stdio(name, command, args)
+            elif transport in ("http", "streamable-http", "streamable_http"):
+                url = self.query_one("#mcp-url", Input).value.strip()
+                tools = await self.mcp_manager.connect_http(name, url)
+            else:
+                raise MCPError("Transport musi mieć wartość stdio albo http.")
+            log.write(f"[bold #b9f28b]POŁĄCZONO:[/] {name} • {transport}")
+            if not tools:
+                log.write("Serwer nie udostępnia narzędzi.")
+            for item in tools:
+                function = item["function"]
+                log.write(f"[#d8b8ff]{function['name']}[/]\n{function.get('description','')}")
+            self.notify(f"Połączono z {name}. Wykryto narzędzi: {len(tools)}")
+        except Exception as exc:
+            log.write(f"[bold red]MCP ERROR:[/] {exc}")
+            self.notify(str(exc)[:180], severity="error", timeout=10)
+
+    async def disconnect_mcp_server(self):
+        name = self.query_one("#mcp-name", Input).value.strip()
+        if not name:
+            self.notify("Wpisz nazwę połączenia do rozłączenia.", severity="warning")
+            return
+        await self.mcp_manager.disconnect(name)
+        self.query_one("#mcp-log", RichLog).write(f"[yellow]Rozłączono:[/] {name}")
+        self.notify(f"Rozłączono {name}.")
+
+    async def on_unmount(self):
+        await self.mcp_manager.close()
+
+    async def confirm_action(self, screen: ConfirmScreen) -> bool:
+        """Show a confirmation dialog without blocking Textual's event loop."""
+        loop = asyncio.get_running_loop()
+        result = loop.create_future()
+
+        def finish(value):
+            if not result.done():
+                result.set_result(bool(value))
+
+        self.app.push_screen(screen, finish)
+        return await result
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        self.run_worker(
+            self.handle_button_pressed(event),
+            name=f"button-{event.button.id or 'unknown'}",
+            exclusive=False,
+        )
+
+    async def handle_button_pressed(self, event: Button.Pressed):
+        action = event.button.id
+        nav_views = {
+            "nav-chat": "chat-view", "nav-agent": "agent-view",
+            "nav-code": "code-view", "nav-projects": "projects-view",
+            "nav-models": "models-view", "nav-api": "api-view",
+            "nav-terminal": "terminal-view", "nav-settings": "settings-view",
+            "nav-history": "history-view", "nav-mcp": "mcp-view",
+        }
+        if action in nav_views:
+            self.query_one("#workspace", ContentSwitcher).current = nav_views[action]
+            for item in self.query(".nav-button"):
+                item.remove_class("active")
+            event.button.add_class("active")
+            return
+        if action == "attach-files":
+            self.pick_files()
+        elif action == "attach-folder":
+            self.pick_folder()
+        elif action == "clear-attachments":
+            self.attachments.clear()
+            self.update_attachments()
+        elif action == "clear-chat":
+            if await self.confirm_action(ConfirmScreen("Rozpocząć nową rozmowę? Zapisana historia zostanie wyczyszczona.")):
+                self.messages.clear()
+                save_chat_history(self.messages)
+                self.query_one("#chat-log", RichLog).clear()
+                self.query_one("#history-log", RichLog).clear()
+                self.query_one("#chat-log", RichLog).write("[bold #c9a5f1]MODEL[/]  Nowa rozmowa.")
+                self.query_one("#history-log", RichLog).write("Nowa rozmowa.")
+        elif action == "send-chat":
+            await self.send_chat()
+        elif action == "run-agent":
+            await self.run_agent()
+        elif action == "apply-agent":
+            await self.apply_agent()
+        elif action == "choose-project":
+            folder = self.tk_folder()
+            if folder:
+                self.query_one("#project-path", Input).value = folder
+                self.config["project_dir"] = folder
+                write_json(CONFIG_FILE, self.config)
+                self.refresh_project()
+        elif action == "refresh-project":
+            self.refresh_project()
+        elif action == "import-gguf":
+            self.import_gguf()
+        elif action == "check-active":
+            await self.check_active()
+        elif action == "run-command":
+            await self.run_command()
+        elif action == "manage-api-test":
+            await self.test_managed_api()
+        elif action == "manage-api-save":
+            self.save_managed_api()
+        elif action == "browse-code-file":
+            path = self.choose_file("Wybierz plik kodu", [("Pliki kodu i tekstowe", "*.py *.js *.ts *.lua *.java *.cs *.cpp *.h *.json *.html *.css *.md *.txt"), ("Wszystkie pliki", "*.*")])
+            if path:
+                self.query_one("#code-open-path", Input).value = path
+                self.load_code()
+        elif action == "browse-gguf":
+            path = self.choose_file("Wybierz model GGUF", [("Modele GGUF", "*.gguf"), ("Wszystkie pliki", "*.*")])
+            if path:
+                self.query_one("#model-path", Input).value = path
+        elif action == "load-code":
+            self.load_code()
+        elif action == "save-code":
+            await self.save_code()
+        elif action == "toggle-approval":
+            self.config["require_approval"] = not self.config.get("require_approval", True)
+            event.button.label = "Wymagaj zatwierdzania: " + ("TAK" if self.config["require_approval"] else "NIE")
+        elif action == "save-settings":
+            self.save_settings()
+        elif action == "mcp-connect":
+            await self.connect_mcp_server()
+        elif action == "mcp-load-json":
+            await self.load_mcp_json()
+        elif action == "mcp-disconnect":
+            await self.disconnect_mcp_server()
+
+    def pick_files(self):
+        paths = self.tk_files()
+        for path in paths:
+            if path not in self.attachments:
+                self.attachments.append(path)
+        self.update_attachments()
+
+    def pick_folder(self):
+        folder = self.tk_folder()
+        if folder and folder not in self.attachments:
+            self.attachments.append(folder)
+            self.update_attachments()
+
+    def choose_file(self, title="Wybierz plik", filetypes=None):
+        if os.name != "nt":
             self.notify("W Termux wpisz ścieżkę pliku ręcznie.", severity="information")
             return ""
         try:
