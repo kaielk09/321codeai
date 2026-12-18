@@ -21,9 +21,11 @@ from textual import on
 from textual.app import App, ComposeResult
 from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen, Screen
+from mcp_client import MCPConnection, parse_roblox_mcp_config, safe_server_summary
+
 from textual.widgets import (
     Button, ContentSwitcher, Input, Label, RichLog, Static, TabbedContent,
-    TabPane, TextArea
+    TabPane, TextArea, Select
 )
 
 APP_NAME = "321 Code"
@@ -35,7 +37,7 @@ DEFAULT_CONFIG = {
     "source": "", "base_url": "", "model": "", "api_key": "",
     "model_path": "", "llama_server": "", "project_dir": "",
     "max_files": 20, "max_actions": 50, "require_approval": True,
-    "connection_ok": False
+    "connection_ok": False, "mcp_servers": []
 }
 
 
@@ -274,6 +276,76 @@ def api_chat(base_url: str, model: str, api_key: str, messages: list[dict], time
                 raise
         time.sleep(min(8, 2 ** attempt))
     raise RuntimeError("Nie udało się połączyć z modelem: " + str(last_error))
+
+
+async def mcp_list_server_tools(server: dict) -> list[dict]:
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+    if server.get("transport", "stdio") == "stdio":
+        params = StdioServerParameters(command=server["command"], args=server.get("args", []), env=server.get("env"))
+        async with stdio_client(params) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                result = await session.list_tools()
+    elif server.get("transport") == "http":
+        from mcp.client.streamable_http import streamablehttp_client
+        url = server.get("url", "")
+        if not url.startswith(("https://", "http://localhost", "http://127.0.0.1")):
+            raise ValueError("MCP HTTP wymaga HTTPS lub lokalnego adresu.")
+        async with streamablehttp_client(url) as (read, write, _):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                result = await session.list_tools()
+    else:
+        raise ValueError("Nieobsługiwany transport MCP.")
+    return [{"name": t.name, "description": t.description or "", "input_schema": t.input_schema} for t in result.tools]
+
+
+async def mcp_call_server_tool(server: dict, tool_name: str, arguments: dict) -> str:
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+    if server.get("transport", "stdio") == "stdio":
+        params = StdioServerParameters(command=server["command"], args=server.get("args", []), env=server.get("env"))
+        async with stdio_client(params) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                result = await session.call_tool(tool_name, arguments=arguments)
+    elif server.get("transport") == "http":
+        from mcp.client.streamable_http import streamablehttp_client
+        url = server.get("url", "")
+        if not url.startswith(("https://", "http://localhost", "http://127.0.0.1")):
+            raise ValueError("MCP HTTP wymaga HTTPS lub lokalnego adresu.")
+        async with streamablehttp_client(url) as (read, write, _):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                result = await session.call_tool(tool_name, arguments=arguments)
+    else:
+        raise ValueError("Nieobsługiwany transport MCP.")
+    parts = [block.text for block in getattr(result, "content", []) if getattr(block, "text", None)]
+    structured = getattr(result, "structured_content", None)
+    if structured is not None:
+        parts.append(json.dumps(structured, ensure_ascii=False))
+    if getattr(result, "is_error", False):
+        raise RuntimeError("MCP tool error: " + "\n".join(parts))
+    return "\n".join(parts)[:20000] or "Narzędzie zakończyło działanie bez tekstowego wyniku."
+
+
+def extract_mcp_request(text: str):
+    start = text.find("{")
+    if start < 0:
+        return None
+    try:
+        payload, _ = json.JSONDecoder().raw_decode(text[start:])
+    except json.JSONDecodeError:
+        return None
+    call = payload.get("321_mcp_call") if isinstance(payload, dict) else None
+    if not isinstance(call, dict):
+        return None
+    if not isinstance(call.get("server"), str) or not isinstance(call.get("tool"), str):
+        return None
+    if not isinstance(call.get("arguments", {}), dict):
+        return None
+    return {"server": call["server"], "tool": call["tool"], "arguments": call.get("arguments", {})}
 
 
 def check_api(base_url: str, model: str, api_key: str) -> str:
@@ -785,6 +857,7 @@ class MainScreen(Screen):
         self.attachments: list[str] = []
         self.pending_agent_changes: list[dict] = []
         self.system_profile = None
+        self.mcp_connection = MCPConnection()
 
     async def on_mount(self):
         self.system_profile = await asyncio.to_thread(detect_system_profile)
@@ -804,6 +877,7 @@ class MainScreen(Screen):
                     yield Button("</>  Edytor kodu", id="nav-code", classes="nav-button")
                     yield Button("▣  Projekty", id="nav-projects", classes="nav-button")
                     yield Button("◉  Modele", id="nav-models", classes="nav-button")
+                    yield Button("◈  Roblox MCP", id="nav-mcp", classes="nav-button")
                     yield Static("USTAWIENIA", classes="side-label")
                     yield Button("⇄  Połączenie API", id="nav-api", classes="nav-button")
                     yield Button("⌘  Terminal", id="nav-terminal", classes="nav-button")
@@ -865,6 +939,28 @@ class MainScreen(Screen):
                             with Horizontal():
                                 yield Button("Dodaj GGUF", id="import-gguf", variant="primary")
                                 yield Button("Testuj aktywny model", id="check-active")
+                        with Vertical(id="mcp-view"):
+                            yield Static("ROBLOX STUDIO · MCP", classes="hero")
+                            yield Static("Połącz 321 Code z Roblox Studio przez konfigurację serwera Roblox MCP. Pozostałe funkcje 321 Code nadal służą wszystkim językom i projektom.", classes="section-note")
+                            yield Static("STATUS POŁĄCZENIA: NIEPOŁĄCZONO", id="roblox-mcp-status", classes="mcp-status")
+                            yield Static("KONFIGURACJA ROBLOX MCP · JSON", classes="side-label")
+                            yield Static("Wklej tutaj konfigurację JSON otrzymaną od serwera Roblox MCP. 321 Code odczyta z niej komendę, argumenty lub adres serwera.", classes="section-note")
+                            yield TextArea("""{
+  "mcpServers": {
+    "roblox": {
+      "command": "…",
+      "args": []
+    }
+  }
+}""", id="roblox-mcp-json")
+                            with Horizontal():
+                                yield Button("＋ Wklej ze schowka", id="roblox-mcp-paste", tooltip="Wklej skopiowany JSON z Windows")
+                                yield Button("Połącz z Roblox Studio", id="roblox-mcp-connect", variant="primary")
+                                yield Button("Rozłącz", id="roblox-mcp-disconnect")
+                            yield Static("NARZĘDZIA ROBLOX MCP", classes="side-label")
+                            yield RichLog(id="mcp-tool-list", wrap=True, markup=True)
+                            yield Static("LOG POŁĄCZENIA", classes="side-label")
+                            yield RichLog(id="mcp-status", wrap=True, markup=True)
                         with Vertical(id="api-view"):
                             yield Static("POŁĄCZENIE API", classes="hero")
                             yield Static("Skonfiguruj zgodne z OpenAI API. Klucz jest przechowywany lokalnie na tym komputerze.", classes="hint")
@@ -997,7 +1093,7 @@ class MainScreen(Screen):
         nav_views = {
             "nav-chat": "chat-view", "nav-agent": "agent-view",
             "nav-code": "code-view", "nav-projects": "projects-view",
-            "nav-models": "models-view", "nav-api": "api-view",
+            "nav-models": "models-view", "nav-mcp": "mcp-view", "nav-api": "api-view",
             "nav-terminal": "terminal-view", "nav-settings": "settings-view",
             "nav-history": "history-view",
         }
@@ -1043,6 +1139,12 @@ class MainScreen(Screen):
             await self.check_active()
         elif action == "run-command":
             await self.run_command()
+        elif action == "roblox-mcp-paste":
+            self.paste_roblox_mcp_json()
+        elif action == "roblox-mcp-connect":
+            await self.connect_roblox_mcp()
+        elif action == "roblox-mcp-disconnect":
+            await self.disconnect_roblox_mcp()
         elif action == "manage-api-test":
             await self.test_managed_api()
         elif action == "manage-api-save":
@@ -1065,6 +1167,30 @@ class MainScreen(Screen):
             event.button.label = "Wymagaj zatwierdzania: " + ("TAK" if self.config["require_approval"] else "NIE")
         elif action == "save-settings":
             self.save_settings()
+
+    def paste_roblox_mcp_json(self):
+        """Read the user's system clipboard and insert its text into the Roblox MCP editor."""
+        root = None
+        try:
+            import tkinter as tk
+            root = tk.Tk()
+            root.withdraw()
+            clipboard_text = root.clipboard_get()
+            if not clipboard_text.strip():
+                self.notify("Schowek jest pusty.", severity="warning")
+                return
+            editor = self.query_one("#roblox-mcp-json", TextArea)
+            editor.text = clipboard_text
+            editor.focus()
+            self.notify("Wklejono zawartość schowka do pola JSON Roblox MCP.")
+        except Exception as exc:
+            self.notify("Nie udało się odczytać schowka: " + str(exc), severity="error")
+        finally:
+            if root is not None:
+                try:
+                    root.destroy()
+                except Exception:
+                    pass
 
     def pick_files(self):
         paths = self.tk_files()
@@ -1195,8 +1321,47 @@ class MainScreen(Screen):
         self.query_one("#send-chat", Button).disabled = True
         log.write("[#ad8bea]Model generuje odpowiedź…[/]")
         try:
-            # Pass the conversation directly to the configured model without a product persona.
-            answer = await self.request_connected_model(self.messages[-20:])
+            tool_catalog = await self.get_mcp_catalog()
+            request_messages = list(self.messages[-20:])
+            if tool_catalog:
+                request_messages.insert(0, {
+                    "role": "system",
+                    "content": (
+                        "You may use connected MCP tools when needed. Available tools and JSON schemas:\n"
+                        + json.dumps(tool_catalog, ensure_ascii=False)
+                        + '\nIf a tool is needed, reply ONLY with JSON in this exact form: '
+                        + '{"321_mcp_call":{"server":"EXACT_SERVER_NAME","tool":"EXACT_TOOL_NAME","arguments":{}}}. '
+                        + "Never invent a tool or schema. Otherwise answer normally. A human must approve every tool call."
+                    )
+                })
+            answer = await self.request_connected_model(request_messages)
+            mcp_request = extract_mcp_request(answer)
+            if mcp_request:
+                server = next((item for item in self.mcp_servers()
+                               if item.get("name") == mcp_request["server"]), None)
+                if server is None:
+                    answer = "Model wskazał nieznany serwer MCP. Nic nie zostało uruchomione."
+                else:
+                    approval = (
+                        "AI chce wywołać narzędzie MCP.\n\n"
+                        f"Serwer: {server['name']}\nNarzędzie: {mcp_request['tool']}\n"
+                        "Argumenty:\n" + json.dumps(mcp_request["arguments"], ensure_ascii=False, indent=2)
+                        + "\n\nNarzędzie może zmienić dane w podłączonej aplikacji. Zatwierdzasz?"
+                    )
+                    if await self.confirm_action(ConfirmScreen(approval)):
+                        try:
+                            result = await self.call_mcp_tool(
+                                server, mcp_request["tool"], mcp_request["arguments"]
+                            )
+                            answer = await self.request_connected_model([
+                                {"role": "system", "content": "Wyjaśnij wynik narzędzia MCP po polsku. Nie twierdź, że wykonano więcej, niż wynika z wyniku."},
+                                {"role": "user", "content": "Wynik narzędzia MCP:\n" + result}
+                            ])
+                        except Exception as tool_error:
+                            answer = "Nie udało się wykonać narzędzia MCP: " + str(tool_error)
+                    else:
+                        answer = "Anulowano wywołanie MCP. Żadne narzędzie nie zostało uruchomione."
+
             self.messages.append({"role": "assistant", "content": answer})
             save_chat_history(self.messages)
             model_label = model_display_name(self.config)
@@ -1208,6 +1373,167 @@ class MainScreen(Screen):
             log.write(f"[bold red]Błąd połączenia:[/] {exc}")
         finally:
             self.query_one("#send-chat", Button).disabled = False
+
+    async def connect_roblox_mcp(self):
+        status = self.query_one("#roblox-mcp-status", Static)
+        log = self.query_one("#mcp-status", RichLog)
+        tools_log = self.query_one("#mcp-tool-list", RichLog)
+        raw = self.query_one("#roblox-mcp-json", TextArea).text.strip()
+        status.update("STATUS POŁĄCZENIA: ŁĄCZENIE…")
+        log.clear()
+        tools_log.clear()
+        try:
+            server = parse_roblox_mcp_config(raw)
+            confirmation = (
+                "Połączyć 321 Code z serwerem Roblox MCP?\\n\\n"
+                + safe_server_summary(server)
+                + "\\n\\nSekrety są ukryte. Uruchamiaj wyłącznie serwery, którym ufasz."
+            )
+            if not await self.confirm_action(ConfirmScreen(confirmation)):
+                status.update("STATUS POŁĄCZENIA: ANULOWANO")
+                return
+            discovered = await self.mcp_connection.connect(server)
+            self.config["roblox_mcp_server"] = server
+            self.config["mcp_servers"] = [
+                item for item in self.config.get("mcp_servers", [])
+                if item.get("name") != "Roblox Studio"
+            ]
+            self.config["mcp_servers"].append(server)
+            write_json(CONFIG_FILE, self.config)
+            status.update(f"STATUS POŁĄCZENIA: POŁĄCZONO · {len(discovered)} NARZĘDZI")
+            log.write("[green]Sesja Roblox MCP aktywna. Połączenie pozostaje otwarte między wywołaniami.[/]")
+            for tool in discovered:
+                tools_log.write(
+                    f"[bold #d8b8ff]{tool['name']}[/]\\n"
+                    f"{tool['description'] or 'Brak opisu'}\\n"
+                    f"[#a997b8]Schemat:[/] {json.dumps(tool['input_schema'], ensure_ascii=False)}"
+                )
+            self.notify(f"Połączono z Roblox MCP · {len(discovered)} narzędzi.")
+        except Exception as exc:
+            await self.mcp_connection.disconnect()
+            status.update("STATUS POŁĄCZENIA: BŁĄD")
+            log.write(f"[red]Nie udało się połączyć:[/] {exc}")
+            self.notify("Błąd połączenia Roblox MCP.", severity="error")
+
+    async def disconnect_roblox_mcp(self):
+        await self.mcp_connection.disconnect()
+        self.config.pop("roblox_mcp_server", None)
+        self.config["mcp_servers"] = [
+            item for item in self.config.get("mcp_servers", [])
+            if item.get("name") != "Roblox Studio"
+        ]
+        write_json(CONFIG_FILE, self.config)
+        self.query_one("#roblox-mcp-status", Static).update("STATUS POŁĄCZENIA: ROZŁĄCZONO")
+        self.query_one("#mcp-tool-list", RichLog).clear()
+        self.query_one("#mcp-status", RichLog).write("Rozłączono Roblox MCP.")
+        self.notify("Rozłączono Roblox MCP.")
+
+    async def on_unmount(self):
+        # Close child processes and transport tasks when the workspace exits.
+        await self.mcp_connection.disconnect()
+
+    def mcp_servers(self) -> list[dict]:
+        value = self.config.get("mcp_servers", [])
+        return value if isinstance(value, list) else []
+
+    async def get_mcp_catalog(self) -> list[dict]:
+        catalog = []
+        for server in self.mcp_servers():
+            if not server.get("enabled", True):
+                continue
+            try:
+                if server.get("name") == "Roblox Studio":
+                    # Never start a saved local process silently after an application restart.
+                    if not self.mcp_connection.connected:
+                        continue
+                    tools = await self.mcp_connection.list_tools()
+                else:
+                    tools = await mcp_list_server_tools(server)
+                for tool in tools:
+                    catalog.append({
+                        "server": server["name"], "name": tool["name"],
+                        "description": tool["description"], "input_schema": tool["input_schema"]
+                    })
+            except Exception as exc:
+                self.query_one("#mcp-status", RichLog).write(
+                    f"[red]{server.get('name', 'MCP')}:[/] {exc}"
+                )
+        return catalog
+
+    async def add_mcp_server(self):
+        name = self.query_one("#mcp-server-name", Input).value.strip()
+        transport = self.query_one("#mcp-transport", Select).value
+        raw = self.query_one("#mcp-command", Input).value.strip()
+        raw_args = self.query_one("#mcp-args-line", Input).value.strip()
+        if not name or not raw:
+            self.notify("Podaj nazwę serwera i polecenie albo adres.", severity="warning")
+            return
+        try:
+            args = json.loads(raw_args) if raw_args else []
+            if not isinstance(args, list) or not all(isinstance(x, str) for x in args):
+                raise ValueError("Argumenty muszą być tablicą tekstów JSON.")
+            if any(item.get("name") == name for item in self.mcp_servers()):
+                raise ValueError("Serwer o takiej nazwie już istnieje.")
+            if transport == "stdio":
+                server = {"name": name, "transport": "stdio", "command": raw, "args": args, "enabled": True}
+            else:
+                server = {"name": name, "transport": "http", "url": raw, "enabled": True}
+            confirmation = (
+                f"Uruchomić i zaufać serwerowi MCP {name}?\n\n"
+                + (f"Polecenie: {raw}\nArgumenty: {json.dumps(args, ensure_ascii=False)}"
+                   if transport == "stdio" else f"Adres: {raw}")
+                + "\n\nSerwer MCP może udostępniać narzędzia zmieniające pliki lub aplikacje."
+            )
+            if not await self.confirm_action(ConfirmScreen(confirmation)):
+                return
+            self.query_one("#mcp-status", RichLog).write(f"Sprawdzam połączenie z {name}…")
+            tools = await mcp_list_server_tools(server)
+            self.config.setdefault("mcp_servers", []).append(server)
+            write_json(CONFIG_FILE, self.config)
+            self.query_one("#mcp-server-name", Input).value = ""
+            self.query_one("#mcp-command", Input).value = ""
+            self.query_one("#mcp-args-line", Input).value = ""
+            self.query_one("#mcp-status", RichLog).write(
+                f"[green]Połączono:[/] {name} • znaleziono {len(tools)} narzędzi."
+            )
+            await self.refresh_mcp_servers()
+            self.notify(f"Połączono z MCP: {name}")
+        except Exception as exc:
+            self.query_one("#mcp-status", RichLog).write(f"[red]Błąd MCP:[/] {exc}")
+            self.notify("Nie udało się połączyć z serwerem MCP.", severity="error")
+
+    async def refresh_mcp_servers(self):
+        server_log = self.query_one("#mcp-server-list", RichLog)
+        tool_log = self.query_one("#mcp-tool-list", RichLog)
+        server_log.clear()
+        tool_log.clear()
+        servers = self.mcp_servers()
+        if not servers:
+            server_log.write("Nie dodano jeszcze serwerów MCP.")
+            tool_log.write("Połącz serwer, aby wyświetlić jego narzędzia.")
+            return
+        for server in servers:
+            try:
+                tools = await mcp_list_server_tools(server)
+                server_log.write(f"[green]● POŁĄCZONO[/]  [bold]{server['name']}[/]  · {server['transport']}")
+                for tool in tools:
+                    tool_log.write(
+                        f"[bold #d8b8ff]{server['name']} / {tool['name']}[/]\n"
+                        f"{tool['description'] or 'Brak opisu'}\n"
+                        f"[#a997b8]Schemat:[/] {json.dumps(tool['input_schema'], ensure_ascii=False)}"
+                    )
+            except Exception as exc:
+                server_log.write(f"[red]● BŁĄD[/]  {server.get('name', 'MCP')} · {exc}")
+        if not tool_log.lines:
+            tool_log.write("Podłączone serwery nie udostępniają narzędzi.")
+
+    async def call_mcp_tool(self, server: dict, tool_name: str, arguments: dict) -> str:
+        if server.get("name") == "Roblox Studio" and self.mcp_connection.connected:
+            return await self.mcp_connection.call_tool(tool_name, arguments)
+        tools = await mcp_list_server_tools(server)
+        if not any(item["name"] == tool_name for item in tools):
+            raise ValueError("Serwer nie udostępnia wskazanego narzędzia.")
+        return await mcp_call_server_tool(server, tool_name, arguments)
 
     async def run_agent(self):
         task = self.query_one("#agent-task", Input).value.strip()
@@ -1474,47 +1800,47 @@ class MainApp(App):
     SUB_TITLE = "Uniwersalne środowisko programistyczne AI • CMD"
     CSS = """
     Screen {
-        background: #08060e;
-        color: #eee7f8;
+        background: #09070f;
+        color: #eee8f7;
     }
     #shell {
         height: 1fr;
-        padding: 1 1;
-        background: #08060e;
+        padding: 1 2;
+        background: #09070f;
     }
     #brandbar {
         height: 3;
-        border: round #68428a;
-        background: #160f20;
+        border: round #60417d;
+        background: #171020;
         padding: 0 2;
         margin-bottom: 1;
     }
-    #brandbar Static:first-child {
+    #brandbar Static:first-of-type {
         width: 1fr;
-        color: #f5eaff;
+        color: #f5edff;
         content-align: left middle;
         text-style: bold;
     }
     #connection-status {
         width: 1fr;
-        color: #c9a5ef;
-        background: #211431;
-        border: round #50336b;
+        color: #d7b8f3;
+        background: #21152e;
+        border: round #49315f;
         padding: 0 1;
         content-align: right middle;
         text-style: bold;
     }
     #workspace-layout { height: 1fr; }
     #sidebar {
-        width: 24;
+        width: 25;
         min-width: 20;
-        border: round #49305f;
+        border: round #3f2d52;
         background: #100b17;
         padding: 1;
     }
     .side-label {
         height: 2;
-        color: #bd91e8;
+        color: #b98be2;
         text-style: bold;
         padding: 1 1 0 1;
         margin-top: 1;
@@ -1531,19 +1857,19 @@ class MainApp(App):
         margin: 0 0 1 0;
     }
     Button.nav-button:hover {
-        background: #2b1b3d;
+        background: #2a1c39;
         color: #ffffff;
     }
     Button.nav-button.active {
-        background: #593578;
+        background: #54336f;
         color: #ffffff;
         text-style: bold;
-        border-left: tall #c18cff;
+        border-left: tall #d0a4ff;
     }
     #side-footer {
         dock: bottom;
         height: 2;
-        color: #8e78a3;
+        color: #8f7ba1;
         content-align: center middle;
         border-top: solid #352443;
     }
@@ -1557,15 +1883,15 @@ class MainApp(App):
     ContentSwitcher > Vertical {
         height: 1fr;
         padding: 1 2;
-        border: round #49305f;
-        background: #100b18;
+        border: round #3f2d52;
+        background: #110c18;
     }
     .hero {
         height: 3;
-        color: #f0ddff;
+        color: #f1e4ff;
         text-style: bold;
         padding: 1 1;
-        border-bottom: solid #704991;
+        border-bottom: solid #62427e;
         margin-bottom: 1;
     }
     .subhero {
@@ -1573,9 +1899,24 @@ class MainApp(App):
         padding: 0 1 1 1;
     }
     .hint {
-        color: #9e8daf;
+        color: #a293b1;
         padding: 1 1;
     }
+    #mcp-view { height: 1fr; }
+    #roblox-mcp-status {
+        height: 3;
+        color: #e8d5fa;
+        text-style: bold;
+        border: round #8055a8;
+        background: #1a1025;
+        padding: 0 2;
+        content-align: left middle;
+        margin-bottom: 1;
+    }
+    #roblox-mcp-json { height: 12; min-height: 8; max-height: 16; }
+    #mcp-server-list, #mcp-tool-list { height: 1fr; border: round #513668; background: #09070f; padding: 1 2; }
+    #mcp-status { height: 5; border: round #513668; background: #09070f; padding: 1; }
+    .section-note { color: #a997b8; padding: 0 1 1 1; }
     #chat-layout { height: 1fr; }
     #chat-model {
         height: 2;
@@ -1584,16 +1925,16 @@ class MainApp(App):
     }
     #chat-log {
         height: 1fr;
-        border: round #694486;
-        background: #08060e;
+        border: round #513668;
+        background: #09070f;
         padding: 1 2;
         scrollbar-color: #8052a9;
     }
     #attachment-list {
         height: 2;
-        color: #d7b9f1;
+        color: #ddc4f4;
         background: #171020;
-        border: round #49305f;
+        border: round #443052;
         padding: 0 1;
     }
     #chat-actions {
@@ -1623,7 +1964,7 @@ class MainApp(App):
     }
     Input {
         color: #f5edff;
-        border: round #604275;
+        border: round #574067;
         background: #171020;
         padding: 0 1;
     }
@@ -1634,7 +1975,7 @@ class MainApp(App):
     TextArea {
         color: #f5edff;
         height: 1fr;
-        border: round #604275;
+        border: round #574067;
         background: #090710;
         padding: 1;
     }
@@ -1642,7 +1983,7 @@ class MainApp(App):
     Button {
         height: 3;
         min-width: 12;
-        border: round #604275;
+        border: round #574067;
         background: #21152e;
         color: #eee3fa;
         text-style: bold;
@@ -1678,7 +2019,7 @@ class MainApp(App):
     }
     RichLog {
         color: #eee7fa;
-        border: round #604075;
+        border: round #574067;
         background: #090710;
         padding: 1 2;
     }
@@ -1715,7 +2056,7 @@ class MainApp(App):
     .field-label { color: #d1b0f0; padding-top: 1; }
     TabbedContent {
         height: 1fr;
-        border: round #704991;
+        border: round #60417d;
         background: #100a19;
     }
     Tab { background: #1b1127; color: #d3bce9; border: none; }
@@ -1740,14 +2081,7 @@ class MainApp(App):
         background: #120b1d;
         padding: 2 3;
     }
-    @media (max-width: 100) {
-        #shell { padding: 0; }
-        #sidebar { width: 19; min-width: 17; padding: 0; }
-        #content-area { padding-left: 0; }
-        ContentSwitcher > Vertical { padding: 1; }
-        #chat-actions Button { min-width: 9; padding: 0 1; }
-        #send-chat { width: 13; min-width: 13; }
-    }
+
     """
 
     def __init__(self):
@@ -1795,7 +2129,7 @@ class MainApp(App):
 def main():
     parser = argparse.ArgumentParser(prog="321", description="321 Code — uniwersalne środowisko AI w terminalu CMD")
     parser.add_argument("command", nargs="?", help="wpisz CODE, aby uruchomić środowisko")
-    parser.add_argument("--version", action="version", version="321 Code 1.0.0")
+    parser.add_argument("--version", action="version", version="321 Code 1.3.1")
     parser.add_argument("--reset-setup", action="store_true", help="ponownie otwórz konfigurator AI")
     parser.add_argument("--doctor", action="store_true", help="wyświetl informacje o komputerze i instalacji")
     args = parser.parse_args()

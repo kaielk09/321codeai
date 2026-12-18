@@ -2,6 +2,18 @@ name: Validate 321 Code terminal app
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "main.py"
+      - "mcp_client.py"
+      - "README.md"
+      - "tests/**"
+      - "requirements.txt"
+      - "pyproject.toml"
+      - "install.ps1"
+      - "install.bat"
+      - ".github/workflows/build-windows.yml"
   push:
     branches: [main]
     paths:
