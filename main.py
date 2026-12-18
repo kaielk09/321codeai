@@ -619,7 +619,7 @@ class SetupScreen(ModalScreen[bool]):
             yield Static("Na Termux/Linux skonfiguruj API. Lokalny silnik GGUF jest obecnie dostępny tylko na Windows.", id="setup-subtitle")
             yield Button("321 CODE AI • BETA — NIEDOSTĘPNE", id="beta-321-ai", disabled=True)
             yield Static("Model będzie objęty limitami tokenów. Obecnie nie można go wybrać — funkcja jest w fazie beta.", classes="hint")
-            with TabbedContent(initial="local-tab"):
+            with TabbedContent(initial="api-tab" if mobile_or_linux else "local-tab"):
                 with TabPane("1 • Plik lokalny", id="local-tab"):
                     yield Label("Ścieżka do pliku modelu .gguf", classes="field-label")
                     with Horizontal():
@@ -1581,7 +1581,7 @@ class MainScreen(Screen):
 
 class MainApp(App):
     TITLE = "321 Code"
-    SUB_TITLE = "Uniwersalne środowisko programistyczne AI • CMD"
+    SUB_TITLE = "Środowisko programistyczne AI • Windows / Termux"
     CSS = """
     Screen {
         background: #08060e;
