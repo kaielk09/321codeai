@@ -1,3 +1,1 @@
 textual>=1.0
-# Optional MCP add-on. The application still starts without MCP installed.
-mcp>=1.2,<2
