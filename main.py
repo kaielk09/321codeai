@@ -21,6 +21,8 @@ from textual import on
 from textual.app import App, ComposeResult
 from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen, Screen
+from mcp_integration import MCPError, MCPManager
+
 from textual.widgets import (
     Button, ContentSwitcher, Input, Label, RichLog, Static, TabbedContent,
     TabPane, TextArea
@@ -785,6 +787,7 @@ class MainScreen(Screen):
         self.attachments: list[str] = []
         self.pending_agent_changes: list[dict] = []
         self.system_profile = None
+        self.mcp_manager = MCPManager()
 
     async def on_mount(self):
         self.system_profile = await asyncio.to_thread(detect_system_profile)
@@ -809,6 +812,7 @@ class MainScreen(Screen):
                     yield Button("⌘  Terminal", id="nav-terminal", classes="nav-button")
                     yield Button("⚙  Ustawienia", id="nav-settings", classes="nav-button")
                     yield Button("☷  Historia", id="nav-history", classes="nav-button")
+                    yield Button("🔌  MCP / Roblox", id="nav-mcp", classes="nav-button")
                     yield Static("LOCAL WORKSPACE", id="side-footer")
                 with Vertical(id="content-area"):
                     with ContentSwitcher(initial="chat-view", id="workspace"):
@@ -900,6 +904,24 @@ class MainScreen(Screen):
                             yield Static("HISTORIA CZATÓW", classes="hero")
                             yield Static("Historia jest zapisywana lokalnie. Zachowywanych jest maksymalnie 80 ostatnich wiadomości.")
                             yield RichLog(id="history-log", wrap=True, markup=True)
+                        with Vertical(id="mcp-view"):
+                            yield Static("MCP • DODATEK 321 CODE", classes="hero")
+                            yield Static("Opcjonalne połączenia z serwerami MCP. Szczególnie przydatne do narzędzi Roblox Studio, ale możesz dodać też inne serwery.", classes="hint")
+                            yield Label("Nazwa połączenia")
+                            yield Input(placeholder="Roblox Studio", id="mcp-name")
+                            yield Label("Transport: stdio lub http")
+                            yield Input(value="stdio", placeholder="stdio / http", id="mcp-transport")
+                            yield Label("Komenda serwera (stdio)")
+                            yield Input(placeholder="npx / python / node", id="mcp-command")
+                            yield Label("Argumenty komendy jako JSON (stdio)")
+                            yield Input(placeholder='["-y", "nazwa-pakietu-mcp"]', id="mcp-args")
+                            yield Label("Adres serwera (HTTP)")
+                            yield Input(placeholder="http://127.0.0.1:3000/mcp", id="mcp-url")
+                            with Horizontal():
+                                yield Button("POŁĄCZ I POBIERZ NARZĘDZIA", id="mcp-connect", variant="primary")
+                                yield Button("ROZŁĄCZ", id="mcp-disconnect")
+                            yield RichLog(id="mcp-log", wrap=True, markup=True)
+                            yield Static("Bezpieczeństwo: połączenie nie uruchamia automatycznie narzędzi. Sprawdź serwer i jego uprawnienia przed użyciem.", classes="hint")
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         self.run_worker(self.handle_input_submitted(event), name="input-submitted", exclusive=False)
@@ -973,6 +995,46 @@ class MainScreen(Screen):
                     log.write("… listing limited to 250 entries")
                     return
 
+    async def connect_mcp_server(self):
+        log = self.query_one("#mcp-log", RichLog)
+        name = self.query_one("#mcp-name", Input).value.strip()
+        transport = self.query_one("#mcp-transport", Input).value.strip().lower()
+        try:
+            if transport == "stdio":
+                command = self.query_one("#mcp-command", Input).value.strip()
+                raw_args = self.query_one("#mcp-args", Input).value.strip() or "[]"
+                args = json.loads(raw_args)
+                if not isinstance(args, list) or not all(isinstance(item, str) for item in args):
+                    raise MCPError("Argumenty muszą być tablicą tekstów JSON.")
+                tools = await self.mcp_manager.connect_stdio(name, command, args)
+            elif transport in ("http", "streamable-http", "streamable_http"):
+                url = self.query_one("#mcp-url", Input).value.strip()
+                tools = await self.mcp_manager.connect_http(name, url)
+            else:
+                raise MCPError("Transport musi mieć wartość stdio albo http.")
+            log.write(f"[bold #b9f28b]POŁĄCZONO:[/] {name} • {transport}")
+            if not tools:
+                log.write("Serwer nie udostępnia narzędzi.")
+            for item in tools:
+                function = item["function"]
+                log.write(f"[#d8b8ff]{function['name']}[/]\n{function.get('description','')}")
+            self.notify(f"Połączono z {name}. Wykryto narzędzi: {len(tools)}")
+        except Exception as exc:
+            log.write(f"[bold red]MCP ERROR:[/] {exc}")
+            self.notify(str(exc)[:180], severity="error", timeout=10)
+
+    async def disconnect_mcp_server(self):
+        name = self.query_one("#mcp-name", Input).value.strip()
+        if not name:
+            self.notify("Wpisz nazwę połączenia do rozłączenia.", severity="warning")
+            return
+        await self.mcp_manager.disconnect(name)
+        self.query_one("#mcp-log", RichLog).write(f"[yellow]Rozłączono:[/] {name}")
+        self.notify(f"Rozłączono {name}.")
+
+    async def on_unmount(self):
+        await self.mcp_manager.close()
+
     async def confirm_action(self, screen: ConfirmScreen) -> bool:
         """Show a confirmation dialog without blocking Textual's event loop."""
         loop = asyncio.get_running_loop()
@@ -999,7 +1061,7 @@ class MainScreen(Screen):
             "nav-code": "code-view", "nav-projects": "projects-view",
             "nav-models": "models-view", "nav-api": "api-view",
             "nav-terminal": "terminal-view", "nav-settings": "settings-view",
-            "nav-history": "history-view",
+            "nav-history": "history-view", "nav-mcp": "mcp-view",
         }
         if action in nav_views:
             self.query_one("#workspace", ContentSwitcher).current = nav_views[action]
@@ -1065,6 +1127,10 @@ class MainScreen(Screen):
             event.button.label = "Wymagaj zatwierdzania: " + ("TAK" if self.config["require_approval"] else "NIE")
         elif action == "save-settings":
             self.save_settings()
+        elif action == "mcp-connect":
+            await self.connect_mcp_server()
+        elif action == "mcp-disconnect":
+            await self.disconnect_mcp_server()
 
     def pick_files(self):
         paths = self.tk_files()
