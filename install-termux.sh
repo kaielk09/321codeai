@@ -19,6 +19,8 @@ if [ ! -d ".venv" ]; then
   python -m venv .venv
 fi
 
+python -m py_compile main.py mcp_integration.py
+
 echo "Instaluję zależności 321 Code..."
 .venv/bin/python -m pip install --upgrade pip
 .venv/bin/python -m pip install -r requirements.txt
