@@ -907,6 +907,10 @@ class MainScreen(Screen):
                         with Vertical(id="mcp-view"):
                             yield Static("MCP • DODATEK 321 CODE", classes="hero")
                             yield Static("Opcjonalne połączenia z serwerami MCP. Szczególnie przydatne do narzędzi Roblox Studio, ale możesz dodać też inne serwery.", classes="hint")
+                            yield Label("Plik konfiguracji JSON (format mcpServers)")
+                            yield Input(value=str(APP_DIR / "mcp_servers.json"), id="mcp-config-path")
+                            yield Button("WCZYTAJ JSON I POŁĄCZ SERWERY", id="mcp-load-json", variant="primary")
+                            yield Label("Lub dodaj pojedynczy serwer ręcznie")
                             yield Label("Nazwa połączenia")
                             yield Input(placeholder="Roblox Studio", id="mcp-name")
                             yield Label("Transport: stdio lub http")
@@ -994,6 +998,32 @@ class MainScreen(Screen):
                 if shown >= 250:
                     log.write("… listing limited to 250 entries")
                     return
+
+    async def load_mcp_json(self):
+        log = self.query_one("#mcp-log", RichLog)
+        path_text = self.query_one("#mcp-config-path", Input).value.strip()
+        if not path_text:
+            self.notify("Wskaż plik mcp_servers.json.", severity="warning")
+            return
+        path = Path(path_text).expanduser()
+        try:
+            if not path.is_file():
+                raise MCPError(f"Nie znaleziono pliku JSON: {path}")
+            try:
+                config = json.loads(path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                raise MCPError(f"Błąd JSON w wierszu {exc.lineno}, kolumna {exc.colno}: {exc.msg}") from exc
+            log.write(f"[bold #d8b8ff]WCZYTANO KONFIGURACJĘ:[/] {path}")
+            connected = await self.mcp_manager.connect_config(config)
+            for name, tools in connected.items():
+                log.write(f"[bold #b9f28b]POŁĄCZONO:[/] {name} • narzędzia: {len(tools)}")
+                for item in tools:
+                    function = item["function"]
+                    log.write(f"[#d8b8ff]{function['name']}[/] — {function.get('description','')}")
+            self.notify(f"Połączono serwery MCP: {len(connected)}")
+        except Exception as exc:
+            log.write(f"[bold red]BŁĄD JSON/MCP:[/] {exc}")
+            self.notify(str(exc)[:180], severity="error", timeout=10)
 
     async def connect_mcp_server(self):
         log = self.query_one("#mcp-log", RichLog)
@@ -1129,6 +1159,8 @@ class MainScreen(Screen):
             self.save_settings()
         elif action == "mcp-connect":
             await self.connect_mcp_server()
+        elif action == "mcp-load-json":
+            await self.load_mcp_json()
         elif action == "mcp-disconnect":
             await self.disconnect_mcp_server()
 
