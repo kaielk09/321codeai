@@ -1850,7 +1850,7 @@ class MainApp(App):
         background: #120b1d;
         padding: 2 3;
     }
-    /* Compact terminal layout: compatible with Textual 1.x (no @media rules). */
+    /* Compact terminal layout for Textual 1.x. */
     #shell { padding: 0; }
     #sidebar { width: 19; min-width: 17; padding: 0; }
     #content-area { padding-left: 0; }
