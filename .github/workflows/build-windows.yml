@@ -8,6 +8,8 @@ on:
       - "main.py"
       - "api_client.py"
       - "api_catalog.py"
+      - "termux_mode.py"
+      - "install-termux.sh"
       - "api_catalog.json"
       - "README.md"
       - "tests/**"
@@ -33,7 +35,7 @@ jobs:
           python -m pip install .
       - name: Check Python syntax and imports
         run: |
-          python -m py_compile main.py
+          python -m py_compile main.py api_catalog.py api_client.py termux_mode.py
           python -c "import main; print('321 Code import OK')"
       - name: Run core safety and regression tests
         run: |
