@@ -771,7 +771,7 @@ class SetupScreen(ModalScreen[bool]):
         if not url or not model:
             self.status("Podaj Base URL oraz nazwę modelu.")
             return
-        self.status("Testuję API (limit 90 s)…")
+        self.status(f"Testuję połączenie: {name} • model {model} (maks. 90 s)…")
         try:
             provider = self.query_one("#api-provider", Input).value.strip() or "openai-compatible"
             test_button = self.query_one("#test-api", Button)
@@ -1579,6 +1579,7 @@ class MainScreen(Screen):
             test_button = self.query_one("#manage-api-test", Button)
             test_button.disabled = True
             test_button.label = "TESTUJĘ…"
+            self.notify(f"Testuję {model}…", timeout=5)
             await asyncio.to_thread(check_api, url, model, key, provider)
             self.config.update({
                 "source": "api",
