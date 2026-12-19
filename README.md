@@ -109,3 +109,18 @@ W konfiguracji API oraz w ustawieniach połączenia znajduje się przycisk **OD�
 - [OpenRouter Models API](https://openrouter.ai/api/v1/models) — bieżące identyfikatory modeli dostępnych przez OpenRouter.
 
 Katalogi mogą zawierać modele archiwalne, preview albo wymagające osobnego dostępu. Dlatego aplikacja nie obiecuje, że każdy wpis zadziała na każdym koncie; po wyborze modelu należy użyć testu połączenia.
+
+
+### Modele FREE bez klucza API
+
+W wyszukiwarce dostawców jest pozycja **🆓 FREE • GrexLabs (bez klucza API)**. Po jej wybraniu 321 Code AI:
+- ustawia automatycznie adres API i protokół,
+- pobiera listę modeli oznaczonych `:free` oraz `auto:free`,
+- czyści pole klucza API (nie wysyła nagłówka Authorization),
+- pozwala użyć przycisku **TESTUJ API I POŁĄCZ** tak samo jak przy zwykłym API.
+
+Przycisk **ODŚWIEŻ MODELE ONLINE** aktualizuje listę darmowych modeli. Gdy katalog online jest niedostępny, aplikacja zachowuje krótką listę modeli zapasowych, a nie udaje, że pobrała pełny katalog.
+
+**Ważne:** bezpłatny dostęp jest usługą zewnętrznego dostawcy GrexLabs, a nie lokalnym modelem. Według jego dokumentacji modele `:free` nie wymagają konta ani klucza, ale ruch anonimowy ma limity zależne od adresu IP (m.in. limit dzienny). Dostępność i limity mogą się zmienić. Treść rozmowy jest wysyłana do tego dostawcy, więc nie wpisuj haseł, tokenów, danych prywatnych ani poufnego kodu.
+
+Dokumentacja dostawcy: [API](https://grexlabs.in/docs) · [katalog modeli](https://grexlabs.in/models) · [limity i FAQ](https://www.grexlabs.in/faq).
