@@ -877,6 +877,12 @@ class MainScreen(Screen):
         with Vertical(id="shell"):
             with Horizontal(id="brandbar"):
                 yield Static("[b #55e0d2]🚀 321[/] [bold #f2eaff]CODE[/]  [#72c9e8]AI WORKSPACE[/]", markup=True)
+                yield Select([
+                    ("Czat", "chat-view"), ("Agent", "agent-view"), ("Edytor", "code-view"),
+                    ("Projekty", "projects-view"), ("Modele", "models-view"), ("API", "api-view"),
+                    ("Terminal", "terminal-view"), ("Ustawienia", "settings-view"),
+                    ("Historia", "history-view"), ("MCP", "mcp-view"),
+                ], prompt="MENU", id="mobile-nav")
                 source_label = "LOKALNY" if self.config.get("source") in ("local", "huggingface") else "API"
                 yield Static(f"●  {source_label}  •  {model_display_name(self.config)[:28]}", id="connection-status")
             with Horizontal(id="workspace-layout"):
@@ -1030,7 +1036,27 @@ class MainScreen(Screen):
         elif event.input.id == "terminal-command":
             await self.run_command()
 
+    def update_mobile_layout(self, width: int) -> None:
+        mobile = width < 92
+        try:
+            self.query_one("#sidebar").styles.display = "none" if mobile else "block"
+            self.query_one("#mobile-nav").styles.display = "block" if mobile else "none"
+            self.query_one("#connection-status").styles.display = "none" if mobile else "block"
+            self.query_one("#content-area").styles.padding_left = 0 if mobile else 1
+        except Exception:
+            pass
+
+    def on_resize(self, event) -> None:
+        self.update_mobile_layout(event.size.width)
+
+    @on(Select.Changed, "#mobile-nav")
+    def choose_mobile_view(self, event: Select.Changed) -> None:
+        view = self.query_one("#mobile-nav", Select).value or event.value
+        if view:
+            self.query_one("#workspace", ContentSwitcher).current = str(view)
+
     def on_mount(self):
+        self.update_mobile_layout(self.size.width)
         self.refresh_models()
         self.refresh_project()
         chat_log = self.query_one("#chat-log", RichLog)
@@ -1790,6 +1816,14 @@ class MainApp(App):
         text-style: bold;
     }
     #workspace-layout { height: 1fr; }
+    #mobile-nav { display: none; width: 16; min-width: 12; height: 3; }
+    #api-view { height: 1fr; }
+    #api-manage-scroll { height: 1fr; width: 100%; padding: 0 1; }
+    #api-setup-scroll { height: 1fr; width: 100%; padding: 0 1; }
+    #api-manage-scroll Input, #api-manage-scroll Select, #api-manage-scroll Button { width: 100%; }
+    #api-setup-scroll Input, #api-setup-scroll Select, #api-setup-scroll Button { width: 100%; }
+    #manage-api-actions { width: 100%; height: auto; }
+    #manage-api-actions Button { width: 1fr; }
     #sidebar {
         width: 24;
         min-width: 20;
@@ -2169,6 +2203,10 @@ class MainApp(App):
     Tab.-active { background: #176d91; color: #ffffff; text-style: bold; }
     TabPane { background: #101c27; padding: 1 2; }
     #setup-card { background: #111f27; border: round #55c6b7; padding: 1 2; }
+    #setup-card.mobile-setup { width: 100%; max-width: 100%; height: 100%; padding: 0 1; }
+    #setup-card.mobile-setup TabPane { padding: 0 1; }
+    #setup-card.mobile-setup Input, #setup-card.mobile-setup Select, #setup-card.mobile-setup Button { width: 100%; }
+    #setup-card.mobile-setup #api-setup-scroll { height: 1fr; width: 100%; }
     #setup-title { color: #f1fbff; text-style: bold; }
     #setup-subtitle { color: #a9cbd1; }
     .field-label { color: #8ee0c2; }
