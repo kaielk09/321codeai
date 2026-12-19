@@ -1,12 +1,11 @@
 """Searchable provider/model directory for 321 Code AI.
 
-The bundled catalog is supplemented by optional live catalogs. Entries are
-third-party metadata, not guarantees that an endpoint or model is available.
+The bundled directory is supplemented by live catalogs. Free/keyless entries
+are marked explicitly and should still be tested before activation.
 """
 from __future__ import annotations
 
 import json
-import urllib.parse
 import urllib.request
 from functools import lru_cache
 from pathlib import Path
@@ -15,6 +14,24 @@ CATALOG_FILE = Path(__file__).with_name("api_catalog.json")
 LIVE_CATALOG_FILE = Path.home() / ".321code" / "api_catalog_live.json"
 MODELS_DEV_URL = "https://models.dev/api.json?type=all"
 OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
+GREXLABS_MODELS_URL = "https://api.grexlabs.in/v1/models"
+GREXLABS_BASE_URL = "https://api.grexlabs.in/v1"
+GREXLABS_FREE_PROVIDER = {
+    "id": "grexlabs-free",
+    "slug": "grexlabs-free",
+    "name": "🆓 FREE • GrexLabs (bez klucza API)",
+    "category": "Free keyless AI",
+    "website": "https://grexlabs.in/models",
+    "api_base_url": GREXLABS_BASE_URL,
+    "openai_compatible": True,
+    "key_required": False,
+    "notes": "Wyłącznie modele z końcówką :free i auto:free. Limit zależy od IP.",
+}
+GREXLABS_FREE_FALLBACK_MODELS = [
+    "auto:free",
+    "deepseek/deepseek-v4:free",
+    "nvidia/nemotron-3.5-super-vl:free",
+]
 
 
 def _read_json_url(url: str, timeout: int = 35) -> dict:
@@ -38,7 +55,6 @@ def _provider_models(provider_data: dict) -> list[str]:
             if isinstance(value, dict):
                 model_id = value.get("id") or key
                 api = value.get("api", {})
-                # Include language/chat models; skip clearly non-chat-only entries.
                 if isinstance(api, dict) and api and not any(
                     name in api for name in ("chat-completions", "messages", "responses")
                 ):
@@ -59,11 +75,11 @@ def _provider_models(provider_data: dict) -> list[str]:
 
 
 def refresh_live_catalog() -> tuple[int, int]:
-    """Download latest provider/model metadata and OpenRouter's public model list."""
+    """Refresh provider/model lists, including live no-key GrexLabs free models."""
     remote = _read_json_url(MODELS_DEV_URL)
     provider_map = remote.get("providers", remote)
     if not isinstance(provider_map, dict):
-        raise ValueError("Nie rozpoznano listy dostawców w models.dev.")
+        raise ValueError("Nie rozpoznano listy dostawców w Models.dev.")
 
     providers = []
     models_by_provider = {}
@@ -87,8 +103,6 @@ def refresh_live_catalog() -> tuple[int, int]:
             "openai_compatible": bool(item.get("npm") and "openai" in str(item.get("npm")).casefold()),
         })
 
-    # OpenRouter exposes its current model IDs publicly; this is a useful live
-    # list even when the provider catalog's model shard is unavailable.
     try:
         openrouter = _read_json_url(OPENROUTER_MODELS_URL)
         rows = openrouter.get("data", [])
@@ -99,8 +113,26 @@ def refresh_live_catalog() -> tuple[int, int]:
         if ids:
             models_by_provider["openrouter"] = ids
     except Exception:
-        # Keep the models.dev snapshot if OpenRouter is temporarily unreachable.
         pass
+
+    # GrexLabs documents 21 :free model IDs plus auto:free. Fetch the live
+    # OpenAI-compatible /models list and keep only entries that are truly keyless.
+    grex_models = []
+    try:
+        grex = _read_json_url(GREXLABS_MODELS_URL)
+        rows = grex.get("data", [])
+        grex_models = sorted({
+            str(row.get("id")) for row in rows
+            if isinstance(row, dict)
+            and row.get("id")
+            and (str(row["id"]) == "auto:free" or str(row["id"]).endswith(":free"))
+        }, key=str.casefold)
+    except Exception:
+        grex_models = []
+    if not grex_models:
+        grex_models = list(GREXLABS_FREE_FALLBACK_MODELS)
+    models_by_provider["grexlabs-free"] = grex_models
+    providers.append(dict(GREXLABS_FREE_PROVIDER))
 
     LIVE_CATALOG_FILE.parent.mkdir(parents=True, exist_ok=True)
     LIVE_CATALOG_FILE.write_text(
@@ -108,7 +140,7 @@ def refresh_live_catalog() -> tuple[int, int]:
             "providers": providers,
             "models_by_provider": models_by_provider,
             "refreshed_at": __import__("datetime").datetime.now().astimezone().isoformat(),
-            "source": [MODELS_DEV_URL, OPENROUTER_MODELS_URL],
+            "source": [MODELS_DEV_URL, OPENROUTER_MODELS_URL, GREXLABS_MODELS_URL],
         }, ensure_ascii=False),
         encoding="utf-8",
     )
@@ -125,11 +157,13 @@ def load_catalog() -> dict:
     except (OSError, json.JSONDecodeError):
         data = {"providers": [], "models_by_provider": {}, "counts": {}}
 
-    providers = {str(p.get("slug", "")).casefold(): p for p in data.get("providers", []) if isinstance(p, dict)}
+    providers = {
+        str(p.get("slug", "")).casefold(): p
+        for p in data.get("providers", []) if isinstance(p, dict)
+    }
     model_map = {
         str(k).casefold(): list(v)
-        for k, v in data.get("models_by_provider", {}).items()
-        if isinstance(v, list)
+        for k, v in data.get("models_by_provider", {}).items() if isinstance(v, list)
     }
 
     try:
@@ -150,6 +184,13 @@ def load_catalog() -> dict:
         existing = model_map.setdefault(str(slug).casefold(), [])
         seen = {str(x).casefold() for x in existing}
         existing.extend(x for x in values if str(x).casefold() not in seen)
+
+    # Always show a curated keyless provider even before the first online refresh.
+    providers.setdefault("grexlabs-free", dict(GREXLABS_FREE_PROVIDER))
+    fallback = model_map.setdefault("grexlabs-free", [])
+    for model in GREXLABS_FREE_FALLBACK_MODELS:
+        if model.casefold() not in {str(x).casefold() for x in fallback}:
+            fallback.append(model)
 
     data["providers"] = list(providers.values())
     data["models_by_provider"] = model_map
@@ -188,8 +229,8 @@ def search_providers(query: str = "", limit: int = 100) -> list[tuple[str, str]]
         if not q or q in haystack:
             rows.append((name, slug))
     rows.sort(key=lambda pair: (0 if pair[1] in {
-        "openrouter", "openai", "anthropic", "google-ai-studio", "groq",
-        "deepseek", "together", "fireworks", "cerebras"
+        "grexlabs-free", "openrouter", "openai", "anthropic",
+        "google-ai-studio", "groq", "deepseek", "together", "fireworks", "cerebras"
     } else 1, pair[0].casefold()))
     return rows[:max(1, int(limit))]
 
