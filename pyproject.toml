@@ -18,7 +18,7 @@ mcp = ["mcp>=1.2,<2"]
 321CODE = "main:main"
 
 [tool.setuptools]
-py-modules = ["main", "mcp_integration", "api_client", "api_catalog", "termux_mode"]
+py-modules = ["main", "mcp_integration", "api_client", "api_catalog", "termux_mode", "termux_main"]
 
 [tool.setuptools.data-files]
 "" = ["api_catalog.json"]
