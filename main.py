@@ -619,9 +619,11 @@ class SetupScreen(ModalScreen[bool]):
                         yield Label("Szukaj dostawcy API", classes="field-label")
                         yield Input(placeholder="Wpisz np. OpenRouter, Groq, DeepSeek...", id="api-vendor-search")
                         yield Select(search_providers("", 2000), prompt="Wybierz dostawcę API", id="api-vendor-select")
+                        yield Static("Po wyborze dostawcy adres i model uzupełnią się automatycznie.", classes="hint", id="api-selection-status")
                         yield Label("Szukaj modelu dostawcy", classes="field-label")
                         yield Input(placeholder="Wpisz fragment nazwy modelu...", id="api-model-search")
                         yield Select([], prompt="Najpierw wybierz dostawcę", id="api-model-select")
+                        yield Button("WSTAW WYBRANY MODEL", id="api-use-model")
                         yield Label("Nazwa połączenia (możesz wpisać własną)", classes="field-label")
                         yield Input(placeholder="Moje API", id="api-name")
                         yield Label("Protokół API", classes="field-label")
@@ -666,26 +668,29 @@ class SetupScreen(ModalScreen[bool]):
 
     @on(Select.Changed, "#api-vendor-select")
     def choose_setup_vendor(self, event: Select.Changed) -> None:
-        vendor = get_provider(str(event.value or ""))
+        slug = str(self.query_one("#api-vendor-select", Select).value or event.value or "")
+        vendor = get_provider(slug)
         if not vendor:
             return
         self.query_one("#api-name", Input).value = vendor.get("name", "")
         self.query_one("#api-url", Input).value = vendor.get("api_base_url", "")
         self.query_one("#api-provider", Input).value = protocol_for_provider(vendor)
         key_input = self.query_one("#api-key", Input)
-        if vendor.get("key_required") is False:
-            key_input.value = ""
-            key_input.placeholder = "Nie wymagany — uzupełniany automatycznie"
-        else:
-            key_input.value = ""
-            key_input.placeholder = "Wklej klucz API"
+        key_input.value = ""
+        key_input.placeholder = "Nie wymagany — tryb anonimowy" if vendor.get("key_required") is False else "Wklej klucz API"
         models = search_models(vendor.get("slug", ""), "", 1000)
         model_select = self.query_one("#api-model-select", Select)
         model_select.set_options(models)
         self.query_one("#api-model-search", Input).value = ""
+        model_input = self.query_one("#api-model", Input)
         if models:
-            self.query_one("#api-model", Input).value = models[0][1]
-            model_select.value = models[0][1]
+            first_model = str(models[0][1])
+            model_input.value = first_model
+            model_select.value = first_model
+            self.query_one("#api-selection-status", Static).update(f"Wybrano {vendor.get('name', slug)} • model: {first_model}")
+        else:
+            model_input.value = ""
+            self.query_one("#api-selection-status", Static).update("Brak listy modeli — wpisz Model ID ręcznie.")
 
     @on(Input.Changed, "#api-model-search")
     def filter_setup_models(self, event: Input.Changed) -> None:
@@ -706,6 +711,11 @@ class SetupScreen(ModalScreen[bool]):
                 self.query_one("#local-model", Input).value = path
         elif event.button.id == "refresh-api-catalog":
             await self.refresh_api_catalog()
+        elif event.button.id == "api-use-model":
+            selected = self.query_one("#api-model-select", Select).value
+            if selected:
+                self.query_one("#api-model", Input).value = str(selected)
+                self.status("Wstawiono wybrany Model ID.", True)
         elif event.button.id == "test-api":
             await self.run_api_test()
         elif event.button.id == "test-hf":
