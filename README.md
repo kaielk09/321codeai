@@ -35,7 +35,7 @@ cd 321codeai
 bash install-termux.sh
 ~~~
 
-Instalator doinstaluje pakiety Python i pip, pobierze biblioteki do prywatnego katalogu aplikacji, utworzy komendę `321` i **uruchomi mobilny czat tekstowy automatycznie po zakończeniu instalacji**. Tryb tekstowy używa standardowego pola terminala `input()`, zamiast mobilnych pól interfejsu Textual. Następnym razem wpisz `321 CODE`.
+Instalator doinstaluje wyłącznie Pythona, skopiuje moduły aplikacji bezpośrednio do prywatnego katalogu i utworzy komendę `321`. Nie wymaga pip, Textual ani środowiska `.venv`. Po instalacji **automatycznie uruchomi mobilny czat tekstowy**, który używa zwykłego wpisywania w terminalu. Następnym razem wpisz `321 CODE`.
 
 Po instalacji z dowolnego katalogu:
 
@@ -49,7 +49,7 @@ Odinstalowanie:
 321 uninstall
 ~~~
 
-Instalator kopiuje aplikację do katalogu ~/.local/share/321code, instaluje biblioteki i dodaje komendę 321 do katalogu $PREFIX/bin. Po instalacji uruchamia aplikację automatycznie.
+Instalator kopiuje aplikację do katalogu ~/.local/share/321code, kopiuje moduły bezpośrednio i dodaje komendę 321 do katalogu $PREFIX/bin. Po instalacji uruchamia aplikację automatycznie.
 
 ## Polecenia
 
@@ -84,7 +84,7 @@ Dla innego dostawcy sprawdź, czy oferuje protokół OpenAI-compatible. Jeśli u
 ## Modele i ograniczenia
 
 - **Windows:** lokalny plik GGUF może być uruchamiany przez llama.cpp CPU. Automatyczny dobór CUDA/GPU nie jest jeszcze dostępny.
-- **Termux:** domyślnie uruchamia tryb mobilny oparty na zwykłym terminalowym wpisywaniu tekstu. Obsługuje czat API, zmianę dostawcy/modelu i lokalną historię rozmów. Interfejs Textual można wymusić poleceniem `321 CODE --tui`. Lokalny silnik GGUF nie jest obecnie obsługiwany w tej wersji.
+- **Termux:** domyślnie uruchamia tryb mobilny oparty na zwykłym terminalowym wpisywaniu tekstu. Obsługuje czat API, zmianę dostawcy/modelu i lokalną historię rozmów. Lokalny silnik GGUF nie jest obecnie obsługiwany w tej wersji.
 - Klucz API jest wymagany tylko wtedy, gdy wybrana usługa API go wymaga. Lokalny model na Windows nie potrzebuje klucza API.
 - W Termux może być potrzebne polecenie termux-setup-storage, aby uzyskać dostęp do plików telefonu.
 
