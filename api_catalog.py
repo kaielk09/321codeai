@@ -198,7 +198,9 @@ def refresh_live_catalog() -> tuple[int, int]:
         kilo_models = sorted({
             str(row.get("id")) for row in rows
             if isinstance(row, dict) and row.get("id")
-            and str(row["id"]).endswith(":free")
+            and (row.get("isFree") is True or str(row["id"]).endswith(":free"))
+            and "text" in (row.get("architecture") or {}).get("input_modalities", ["text"])
+            and "text" in (row.get("architecture") or {}).get("output_modalities", ["text"])
         }, key=str.casefold)
     except Exception:
         kilo_models = []
@@ -294,7 +296,10 @@ def load_catalog() -> dict:
         # one documented stable fallback ID; other lists must be live/cached.
         cached_models = model_map.get(slug, [])
         if slug == "kilo-free":
-            cached_models = [m for m in cached_models if str(m).endswith(":free")]
+            cached_models = [
+                m for m in cached_models
+                if str(m).endswith(":free") or str(m).endswith("-free") or str(m) == "kilo-auto/free"
+            ]
         elif slug == "grexlabs-free":
             cached_models = [
                 m for m in cached_models
