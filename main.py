@@ -895,7 +895,7 @@ class MainScreen(Screen):
                             yield Select(search_providers("", 1000), value=self.config.get("api_vendor") or Select.BLANK, prompt="Wybierz dostawcę", id="manage-api-vendor-select")
                             yield Label("Szukaj modelu")
                             yield Input(placeholder="Wpisz nazwę lub fragment modelu...", id="manage-api-model-search")
-                            yield Select(search_models(self.config.get("api_vendor", ""), "", 100), value=self.config.get("model") or Select.BLANK, prompt="Wybierz model dostawcy", id="manage-api-model-select")
+                            yield Select(search_models(self.config.get("api_vendor", ""), "", 100), prompt="Wybierz model dostawcy", id="manage-api-model-select")
                             yield Label("Protokół API")
                             yield Input(value=self.config.get("api_provider", "openai-compatible"), id="manage-api-provider", placeholder="openai-compatible / anthropic / gemini / ollama")
                             yield Label("Nazwa połączenia")
