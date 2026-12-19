@@ -597,7 +597,7 @@ class SetupScreen(ModalScreen[bool]):
             return ""
 
     def compose(self) -> ComposeResult:
-        with Vertical(id="setup-card"):
+        with Vertical(id="setup-card", classes="mobile-setup" if mobile_or_linux else ""):
             yield Static("⚙️ KONFIGURACJA MODELU", id="setup-title")
             mobile_or_linux = os.name != "nt"
             yield Static("Na Termux/Linux skonfiguruj API. Lokalny silnik GGUF jest obecnie dostępny tylko na Windows.", id="setup-subtitle")
