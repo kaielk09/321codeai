@@ -132,7 +132,7 @@ def refresh_live_catalog() -> tuple[int, int]:
     except Exception:
         pass
 
-    # Kilo documents anonymous access for :free models and kilo-auto/free.
+    # Kilo documents anonymous access for model IDs tagged :free.
     kilo_models = []
     try:
         kilo = _read_json_url(KILO_MODELS_URL)
@@ -140,7 +140,7 @@ def refresh_live_catalog() -> tuple[int, int]:
         kilo_models = sorted({
             str(row.get("id")) for row in rows
             if isinstance(row, dict) and row.get("id")
-            and (str(row["id"]).endswith(":free") or str(row["id"]) == "kilo-auto/free")
+            and str(row["id"]).endswith(":free")
         }, key=str.casefold)
     except Exception:
         kilo_models = []
