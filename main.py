@@ -587,6 +587,23 @@ class SetupScreen(ModalScreen[bool]):
     #setup-status { height: 3; color: #d7c2ef; padding: 1; }
     TabbedContent { height: 1fr; }
     TabPane { padding: 1; }
+    /* Setup screen: matching cyan/teal/gold palette */
+    SetupScreen { background: #08131de8; }
+    #setup-card { border: round #56c9e8; background: #111f2a; }
+    #setup-title { color: #f4fbff; }
+    #setup-subtitle { color: #9acbd3; }
+    .field-label { color: #77d7d0; }
+    Input { color: #f3f8fc; border: round #527b91; background: #14222e; }
+    Input:focus { border: round #55d6c8; background: #19313a; }
+    Button { color: #eef7fb; background: #1b2b38; border: round #527b91; }
+    Button:hover { background: #24566a; border: round #55d6c8; }
+    Button.-primary { background: #176d91; border: round #56c9e8; }
+    #browse-local-model { background: #176d91; border: round #56c9e8; }
+    #setup-status { color: #c8f4e4; }
+    TabbedContent { border: round #398fc4; background: #101c27; }
+    Tab { background: #1a2a38; color: #d4e9f0; }
+    Tab.-active { background: #176d91; color: #ffffff; }
+    TabPane { background: #101c27; }
     """
     BINDINGS = [("escape", "cancel", "Cancel")]
 
@@ -614,7 +631,7 @@ class SetupScreen(ModalScreen[bool]):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="setup-card"):
-            yield Static("KONFIGURACJA MODELU", id="setup-title")
+            yield Static("⚙️ KONFIGURACJA MODELU", id="setup-title")
             mobile_or_linux = os.name != "nt"
             yield Static("Na Termux/Linux skonfiguruj API. Lokalny silnik GGUF jest obecnie dostępny tylko na Windows.", id="setup-subtitle")
             yield Button("321 CODE AI • BETA — NIEDOSTĘPNE", id="beta-321-ai", disabled=True)
