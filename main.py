@@ -23,7 +23,7 @@ from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen, Screen
 from mcp_integration import MCPError, MCPManager
 from api_client import api_chat, check_api
-from api_catalog import search_providers, get_provider, search_models, protocol_for_provider, catalog_stats
+from api_catalog import search_providers, get_provider, search_models, protocol_for_provider, catalog_stats, refresh_live_catalog
 
 from textual.widgets import (
     Button, ContentSwitcher, Input, Label, RichLog, Static, TabbedContent,
@@ -603,10 +603,11 @@ class SetupScreen(ModalScreen[bool]):
                     yield Button("TESTUJ MODEL I POŁĄCZ", id="test-local", variant="primary", disabled=mobile_or_linux)
                 with TabPane("2 • API", id="api-tab"):
                     provider_count, offer_count = catalog_stats()
-                    yield Static(f"Katalog: {provider_count} dostawców • {offer_count:,} ofert modeli • wyszukiwarka działa lokalnie", classes="hint")
+                    yield Static(f"Katalog: {provider_count} dostawców • {offer_count:,} ofert modeli", classes="hint", id="api-catalog-status")
+                    yield Button("ODŚWIEŻ MODELE ONLINE", id="refresh-api-catalog")
                     yield Label("Szukaj dostawcy API", classes="field-label")
                     yield Input(placeholder="Wpisz np. OpenRouter, Groq, DeepSeek...", id="api-vendor-search")
-                    yield Select(search_providers("", 1000), prompt="Wybierz dostawcę API", id="api-vendor-select")
+                    yield Select(search_providers("", 2000), prompt="Wybierz dostawcę API", id="api-vendor-select")
                     yield Label("Szukaj modelu dostawcy", classes="field-label")
                     yield Input(placeholder="Wpisz fragment nazwy modelu...", id="api-model-search")
                     yield Select([], prompt="Najpierw wybierz dostawcę", id="api-model-select")
@@ -633,6 +634,19 @@ class SetupScreen(ModalScreen[bool]):
             yield Static("Status: wybierz model, z którym chcesz rozmawiać.", id="setup-status")
             yield Button("ANULUJ", id="cancel-setup", variant="default")
 
+    async def refresh_api_catalog(self) -> None:
+        self.status("Pobieram aktualny katalog dostawców i modeli…")
+        try:
+            providers, models = await asyncio.to_thread(refresh_live_catalog)
+            total_providers, total_models = catalog_stats()
+            self.query_one("#api-vendor-select", Select).set_options(search_providers("", 2000))
+            self.query_one("#api-catalog-status", Static).update(
+                f"Katalog: {total_providers} dostawców • {total_models:,} ofert modeli • odświeżono online"
+            )
+            self.status(f"Zaktualizowano katalog: {providers} dostawców ze źródła online; łącznie {total_models:,} ofert modeli.", True)
+        except Exception as exc:
+            self.status("Nie udało się odświeżyć katalogu: " + str(exc))
+
     @on(Input.Changed, "#api-vendor-search")
     def filter_setup_vendors(self, event: Input.Changed) -> None:
         self.query_one("#api-vendor-select", Select).set_options(search_providers(event.value, 100))
@@ -645,7 +659,7 @@ class SetupScreen(ModalScreen[bool]):
         self.query_one("#api-name", Input).value = vendor.get("name", "")
         self.query_one("#api-url", Input).value = vendor.get("api_base_url", "")
         self.query_one("#api-provider", Input).value = protocol_for_provider(vendor)
-        models = search_models(vendor.get("slug", ""), "", 100)
+        models = search_models(vendor.get("slug", ""), "", 1000)
         model_select = self.query_one("#api-model-select", Select)
         model_select.set_options(models)
         self.query_one("#api-model-search", Input).value = ""
@@ -656,7 +670,7 @@ class SetupScreen(ModalScreen[bool]):
     @on(Input.Changed, "#api-model-search")
     def filter_setup_models(self, event: Input.Changed) -> None:
         slug = str(self.query_one("#api-vendor-select", Select).value or "")
-        self.query_one("#api-model-select", Select).set_options(search_models(slug, event.value, 100))
+        self.query_one("#api-model-select", Select).set_options(search_models(slug, event.value, 1000))
 
     @on(Select.Changed, "#api-model-select")
     def choose_setup_model(self, event: Select.Changed) -> None:
@@ -670,6 +684,8 @@ class SetupScreen(ModalScreen[bool]):
             path = self.choose_file("Wybierz model GGUF", [("Modele GGUF", "*.gguf"), ("Wszystkie pliki", "*.*")])
             if path:
                 self.query_one("#local-model", Input).value = path
+        elif event.button.id == "refresh-api-catalog":
+            await self.refresh_api_catalog()
         elif event.button.id == "test-api":
             await self.run_api_test()
         elif event.button.id == "test-hf":
@@ -889,13 +905,14 @@ class MainScreen(Screen):
                         with Vertical(id="api-view"):
                             yield Static("POŁĄCZENIE API", classes="hero")
                             provider_count, offer_count = catalog_stats()
-                            yield Static(f"Katalog: {provider_count} dostawców • {offer_count:,} ofert modeli. To katalog usług i modeli, nie gwarancja dostępności każdego endpointu.", classes="hint")
+                            yield Static(f"Katalog: {provider_count} dostawców • {offer_count:,} ofert modeli. Dostępność sprawdzisz testem API.", classes="hint", id="manage-api-catalog-status")
+                            yield Button("ODŚWIEŻ MODELE ONLINE", id="manage-api-refresh-catalog")
                             yield Label("Szukaj dostawcy API")
                             yield Input(placeholder="OpenRouter, Groq, DeepSeek...", id="manage-api-vendor-search")
                             yield Select(search_providers("", 1000), value=self.config.get("api_vendor") or Select.BLANK, prompt="Wybierz dostawcę", id="manage-api-vendor-select")
                             yield Label("Szukaj modelu")
                             yield Input(placeholder="Wpisz nazwę lub fragment modelu...", id="manage-api-model-search")
-                            yield Select(search_models(self.config.get("api_vendor", ""), "", 100), prompt="Wybierz model dostawcy", id="manage-api-model-select")
+                            yield Select(search_models(self.config.get("api_vendor", ""), "", 1000), prompt="Wybierz model dostawcy", id="manage-api-model-select")
                             yield Label("Protokół API")
                             yield Input(value=self.config.get("api_provider", "openai-compatible"), id="manage-api-provider", placeholder="openai-compatible / anthropic / gemini / ollama")
                             yield Label("Nazwa połączenia")
@@ -1103,6 +1120,19 @@ class MainScreen(Screen):
         self.app.push_screen(screen, finish)
         return await result
 
+    async def refresh_managed_api_catalog(self) -> None:
+        self.notify("Pobieram aktualny katalog modeli…", timeout=5)
+        try:
+            providers, models = await asyncio.to_thread(refresh_live_catalog)
+            total_providers, total_models = catalog_stats()
+            self.query_one("#manage-api-vendor-select", Select).set_options(search_providers("", 2000))
+            self.query_one("#manage-api-catalog-status", Static).update(
+                f"Katalog: {total_providers} dostawców • {total_models:,} ofert modeli • odświeżono online"
+            )
+            self.notify(f"Katalog zaktualizowany: {providers} dostawców online, {total_models:,} ofert modeli.")
+        except Exception as exc:
+            self.notify("Nie udało się odświeżyć katalogu: " + str(exc), severity="error", timeout=12)
+
     @on(Input.Changed, "#manage-api-vendor-search")
     def filter_managed_vendors(self, event: Input.Changed) -> None:
         self.query_one("#manage-api-vendor-select", Select).set_options(search_providers(event.value, 100))
@@ -1191,6 +1221,8 @@ class MainScreen(Screen):
             await self.check_active()
         elif action == "run-command":
             await self.run_command()
+        elif action == "manage-api-refresh-catalog":
+            await self.refresh_managed_api_catalog()
         elif action == "manage-api-test":
             await self.test_managed_api()
         elif action == "manage-api-save":
