@@ -16,6 +16,10 @@ MODELS_DEV_URL = "https://models.dev/api.json?type=all"
 OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
 GREXLABS_MODELS_URL = "https://api.grexlabs.in/v1/models"
 GREXLABS_BASE_URL = "https://api.grexlabs.in/v1"
+KILO_MODELS_URL = "https://ai-gateway.kilo.ai/api/v1/models"
+KILO_BASE_URL = "https://ai-gateway.kilo.ai/api/v1"
+LLM7_MODELS_URL = "https://api.llm7.io/v1/models"
+LLM7_BASE_URL = "https://api.llm7.io/v1"
 GREXLABS_FREE_PROVIDER = {
     "id": "grexlabs-free",
     "slug": "grexlabs-free",
@@ -31,6 +35,39 @@ GREXLABS_FREE_FALLBACK_MODELS = [
     "auto:free",
     "deepseek/deepseek-v4:free",
     "nvidia/nemotron-3.5-super-vl:free",
+]
+KILO_FREE_PROVIDER = {
+    "id": "kilo-free", "slug": "kilo-free",
+    "name": "🆓 FREE • Kilo AI Gateway (bez klucza)",
+    "category": "Free keyless AI",
+    "website": "https://kilo.ai/docs/gateway/models-and-providers",
+    "api_base_url": KILO_BASE_URL,
+    "openai_compatible": True, "key_required": False,
+    "notes": "Kilo Auto Free i modele oznaczone :free; limity anonimowe zależą od IP.",
+}
+KILO_FREE_FALLBACK_MODELS = [
+    "kilo-auto/free",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "minimax/minimax-m2.1:free",
+    "z-ai/glm-5:free",
+]
+LLM7_FREE_PROVIDER = {
+    "id": "llm7-free", "slug": "llm7-free",
+    "name": "🆓 FREE • LLM7.io (bez konta)",
+    "category": "Free keyless AI",
+    "website": "https://api.llm7.io/v1/models",
+    "api_base_url": LLM7_BASE_URL,
+    "openai_compatible": True, "key_required": False,
+    "anonymous_api_key": "unused",
+    "notes": "Anonimowy dostęp do wybranych modeli; techniczny placeholder 'unused', bez prawdziwego klucza.",
+}
+LLM7_FREE_FALLBACK_MODELS = [
+    "gpt-oss:20b",
+    "mistral-Nemo-Instruct-2407",
+    "minimax-m2.7",
+    "Qwen3.8-Flash",
+    "codestral-latest",
+    "gemma4:31b",
 ]
 
 
@@ -115,6 +152,41 @@ def refresh_live_catalog() -> tuple[int, int]:
     except Exception:
         pass
 
+    # Kilo documents anonymous access for :free models and kilo-auto/free.
+    kilo_models = []
+    try:
+        kilo = _read_json_url(KILO_MODELS_URL)
+        rows = kilo.get("data", [])
+        kilo_models = sorted({
+            str(row.get("id")) for row in rows
+            if isinstance(row, dict) and row.get("id")
+            and (str(row["id"]).endswith(":free") or str(row["id"]) == "kilo-auto/free")
+        }, key=str.casefold)
+    except Exception:
+        kilo_models = []
+    if not kilo_models:
+        kilo_models = list(KILO_FREE_FALLBACK_MODELS)
+    models_by_provider["kilo-free"] = kilo_models
+    providers.append(dict(KILO_FREE_PROVIDER))
+
+    # LLM7 publishes a keyless turbo pool. Its anonymous endpoint expects the
+    # literal placeholder "unused", not a personal API credential.
+    llm7_models = []
+    try:
+        llm7 = _read_json_url(LLM7_MODELS_URL)
+        rows = llm7.get("data", [])
+        live_ids = {
+            str(row.get("id")) for row in rows
+            if isinstance(row, dict) and row.get("id")
+        }
+        llm7_models = [model for model in LLM7_FREE_FALLBACK_MODELS if model in live_ids]
+    except Exception:
+        llm7_models = []
+    if not llm7_models:
+        llm7_models = list(LLM7_FREE_FALLBACK_MODELS)
+    models_by_provider["llm7-free"] = llm7_models
+    providers.append(dict(LLM7_FREE_PROVIDER))
+
     # GrexLabs documents 21 :free model IDs plus auto:free. Fetch the live
     # OpenAI-compatible /models list and keep only entries that are truly keyless.
     grex_models = []
@@ -140,7 +212,7 @@ def refresh_live_catalog() -> tuple[int, int]:
             "providers": providers,
             "models_by_provider": models_by_provider,
             "refreshed_at": __import__("datetime").datetime.now().astimezone().isoformat(),
-            "source": [MODELS_DEV_URL, OPENROUTER_MODELS_URL, GREXLABS_MODELS_URL],
+            "source": [MODELS_DEV_URL, OPENROUTER_MODELS_URL, GREXLABS_MODELS_URL, KILO_MODELS_URL, LLM7_MODELS_URL],
         }, ensure_ascii=False),
         encoding="utf-8",
     )
@@ -185,12 +257,16 @@ def load_catalog() -> dict:
         seen = {str(x).casefold() for x in existing}
         existing.extend(x for x in values if str(x).casefold() not in seen)
 
-    # Always show a curated keyless provider even before the first online refresh.
-    providers.setdefault("grexlabs-free", dict(GREXLABS_FREE_PROVIDER))
-    fallback = model_map.setdefault("grexlabs-free", [])
-    for model in GREXLABS_FREE_FALLBACK_MODELS:
-        if model.casefold() not in {str(x).casefold() for x in fallback}:
-            fallback.append(model)
+    # Always show curated keyless providers before the first online refresh.
+    for slug, provider, fallbacks in (
+        ("grexlabs-free", GREXLABS_FREE_PROVIDER, GREXLABS_FREE_FALLBACK_MODELS),
+        ("kilo-free", KILO_FREE_PROVIDER, KILO_FREE_FALLBACK_MODELS),
+        ("llm7-free", LLM7_FREE_PROVIDER, LLM7_FREE_FALLBACK_MODELS),
+    ):
+        providers.setdefault(slug, dict(provider))
+        fallback = model_map.setdefault(slug, [])
+        seen = {str(x).casefold() for x in fallback}
+        fallback.extend(model for model in fallbacks if model.casefold() not in seen)
 
     data["providers"] = list(providers.values())
     data["models_by_provider"] = model_map
@@ -229,7 +305,7 @@ def search_providers(query: str = "", limit: int = 100) -> list[tuple[str, str]]
         if not q or q in haystack:
             rows.append((name, slug))
     rows.sort(key=lambda pair: (0 if pair[1] in {
-        "grexlabs-free", "openrouter", "openai", "anthropic",
+        "grexlabs-free", "kilo-free", "llm7-free", "openrouter", "openai", "anthropic",
         "google-ai-studio", "groq", "deepseek", "together", "fireworks", "cerebras"
     } else 1, pair[0].casefold()))
     return rows[:max(1, int(limit))]
