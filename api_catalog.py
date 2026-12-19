@@ -22,7 +22,7 @@ AI_HORDE_MODELS_URL = "https://oai.aihorde.net/v1/models"
 AI_HORDE_BASE_URL = "https://oai.aihorde.net/v1"
 AI_HORDE_FREE_PROVIDER = {
     "id": "ai-horde-free", "slug": "ai-horde-free",
-    "name": "🆓 FREE • AI Horde (anonimowo, kolejka społecznościowa)",
+    "name": "AI Horde (anonimowo, kolejka społecznościowa)",
     "category": "Free keyless AI",
     "website": "https://aihorde.net/",
     "api_base_url": AI_HORDE_BASE_URL,
@@ -32,7 +32,7 @@ AI_HORDE_FREE_PROVIDER = {
 GREXLABS_FREE_PROVIDER = {
     "id": "grexlabs-free",
     "slug": "grexlabs-free",
-    "name": "🆓 FREE • GrexLabs (bez klucza API)",
+    "name": "GrexLabs (bez klucza API)",
     "category": "Free keyless AI",
     "website": "https://grexlabs.in/models",
     "api_base_url": GREXLABS_BASE_URL,
@@ -45,7 +45,7 @@ GREXLABS_FREE_FALLBACK_MODELS = [
 ]
 KILO_FREE_PROVIDER = {
     "id": "kilo-free", "slug": "kilo-free",
-    "name": "🆓 FREE • Kilo AI Gateway (bez klucza)",
+    "name": "Kilo AI Gateway (bez klucza)",
     "category": "Free keyless AI",
     "website": "https://kilo.ai/docs/gateway/models-and-providers",
     "api_base_url": KILO_BASE_URL,
@@ -334,9 +334,13 @@ def search_providers(query: str = "", limit: int = 100) -> list[tuple[str, str]]
         name = str(item.get("name", ""))
         slug = str(item.get("slug", ""))
         aliases = " ".join(str(x) for x in item.get("aliases", []))
-        haystack = f"{name} {slug} {aliases} {item.get('category', '')}".casefold()
+        is_free = item.get("key_required") is False
+        status_label = "FREE" if is_free else ""
+        haystack = f"{name} {slug} {aliases} {item.get('category', '')} {status_label}".casefold()
         if not q or q in haystack:
-            rows.append((name, slug))
+            # Show FREE after the provider's name, not before it.
+            display_name = f"{name} • FREE" if is_free else name
+            rows.append((display_name, slug))
     priority = {
         "ai-horde-free": 0,
         "grexlabs-free": 1,
