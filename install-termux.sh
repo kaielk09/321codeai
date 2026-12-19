@@ -31,7 +31,7 @@ echo
 echo "2/4 • Kopiowanie aplikacji..."
 mkdir -p "$APP_HOME" "$BIN_DIR"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-for file in main.py mcp_integration.py requirements.txt; do
+for file in main.py mcp_integration.py api_client.py requirements.txt; do
   if [ ! -f "$ROOT/$file" ]; then
     echo "Brakuje pliku: $ROOT/$file"
     exit 1
@@ -43,7 +43,7 @@ mkdir -p "$APP_HOME/vendor"
 echo
 echo "3/4 • Instalowanie bibliotek..."
 python -m pip install --disable-pip-version-check --no-warn-script-location --target "$APP_HOME/vendor" -r "$APP_HOME/requirements.txt"
-PYTHONPATH="$APP_HOME/vendor" python -m py_compile "$APP_HOME/main.py" "$APP_HOME/mcp_integration.py"
+PYTHONPATH="$APP_HOME/vendor" python -m py_compile "$APP_HOME/main.py" "$APP_HOME/mcp_integration.py" "$APP_HOME/api_client.py"
 
 echo
 echo "4/4 • Tworzenie komendy 321..."
