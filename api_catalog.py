@@ -285,16 +285,18 @@ def load_catalog() -> dict:
             str(x) for x in values if isinstance(x, (str, int, float))
         ]
 
-    # Always show curated keyless providers before the first online refresh.
+    # Keyless provider lists are authoritative only when fetched from their
+    # own live model endpoints. Ignore old bundled snapshots for these slugs.
+    live_model_map = live.get("models_by_provider", {}) if isinstance(live, dict) else {}
     for slug, provider, fallback in (
         ("grexlabs-free", GREXLABS_FREE_PROVIDER, GREXLABS_FREE_FALLBACK_MODELS),
         ("blockrun-free", BLOCKRUN_FREE_PROVIDER, []),
         ("kilo-free", KILO_FREE_PROVIDER, []),
         ("ai-horde-free", AI_HORDE_FREE_PROVIDER, []),
     ):
-        # Never show a FREE provider with an empty model list. GrexLabs has
-        # one documented stable fallback ID; other lists must be live/cached.
-        cached_models = model_map.get(slug, [])
+        # Never show a FREE provider with an empty live model list. GrexLabs
+        # alone has one documented stable fallback ID for first launch.
+        cached_models = live_model_map.get(slug, [])
         if slug == "kilo-free":
             cached_models = [
                 m for m in cached_models
