@@ -70,6 +70,17 @@ Instalator kopiuje aplikację do katalogu ~/.local/share/321code, przygotowuje �
 - 🖥️ Terminal i diagnostyka środowiska.
 - 🔌 Opcjonalna integracja MCP.
 
+## Połączenia API
+
+W konfiguratorze wybierz protokół API i podaj Base URL, nazwę modelu oraz klucz (jeśli dostawca go wymaga):
+
+- `openai-compatible` — OpenAI oraz usługi zgodne z Chat Completions, np. OpenRouter, Groq, Together, DeepSeek, Mistral, Fireworks, vLLM i wiele bramek lokalnych.
+- `anthropic` — Anthropic Messages API.
+- `gemini` — Google Gemini API.
+- `ollama` — natywne API Ollama (`/api/chat`).
+
+Dla innego dostawcy sprawdź, czy oferuje protokół OpenAI-compatible. Jeśli używa własnego formatu, potrzebny będzie osobny adapter.
+
 ## Modele i ograniczenia
 
 - **Windows:** lokalny plik GGUF może być uruchamiany przez llama.cpp CPU. Automatyczny dobór CUDA/GPU nie jest jeszcze dostępny.
