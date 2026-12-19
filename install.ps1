@@ -5,50 +5,51 @@ $runtime = Join-Path $appRoot "runtime"
 $bin = Join-Path $appRoot "bin"
 $python = $null
 $pythonPrefix = @()
-
 if (Get-Command py -ErrorAction SilentlyContinue) {
     $python = (Get-Command py).Source
     $pythonPrefix = @("-3")
 } elseif (Get-Command python -ErrorAction SilentlyContinue) {
     $python = (Get-Command python).Source
 } else {
-    throw "Python 3.10+ is required. Install Python and enable the Python launcher, then run install.bat again."
+    throw "Python 3.10+ jest wymagany. Zainstaluj Python i uruchom ponownie install.bat."
 }
-
 New-Item -ItemType Directory -Force -Path $appRoot, $bin | Out-Null
-Write-Host "[1/4] Creating private Python runtime..." -ForegroundColor Magenta
+Write-Host ""
+Write-Host "🚀 321 CODE • INSTALATOR WINDOWS" -ForegroundColor Cyan
+Write-Host "[1/4] Przygotowuję prywatne środowisko Python..." -ForegroundColor Cyan
 if (-not (Test-Path (Join-Path $runtime "Scripts\python.exe"))) {
     & $python @pythonPrefix -m venv $runtime
-    if ($LASTEXITCODE -ne 0) { throw "Could not create the private Python environment." }
+    if ($LASTEXITCODE -ne 0) { throw "Nie udało się utworzyć środowiska Python." }
 }
 $runtimePython = Join-Path $runtime "Scripts\python.exe"
-
-Write-Host "[2/4] Installing 321 Code and dependencies..." -ForegroundColor Magenta
+Write-Host "[2/4] Instaluję 321 Code i zależności..." -ForegroundColor Yellow
 & $runtimePython -m pip install --disable-pip-version-check --upgrade pip
-if ($LASTEXITCODE -ne 0) { throw "Could not prepare pip in the private runtime." }
+if ($LASTEXITCODE -ne 0) { throw "Nie udało się przygotować pip." }
 & $runtimePython -m pip install --disable-pip-version-check $projectRoot
-if ($LASTEXITCODE -ne 0) { throw "Could not install 321 Code dependencies." }
-
-Write-Host "[3/4] Creating CMD commands..." -ForegroundColor Magenta
-$shim = '@echo off' + [Environment]::NewLine + '"' + $runtimePython + '" -m main %*' + [Environment]::NewLine
+if ($LASTEXITCODE -ne 0) { throw "Nie udało się zainstalować 321 Code." }
+Write-Host "[3/4] Tworzę komendy CMD..." -ForegroundColor Green
+$q = [char]34
+$nl = [Environment]::NewLine
+$shim = "@echo off" + $nl +
+        "if /I " + $q + "%~1" + $q + "=="+ $q + "UNINSTALL" + $q + " goto uninstall" + $nl +
+        "if /I " + $q + "%~1" + $q + "=="+ $q + "CODE" + $q + " shift" + $nl +
+        $q + $runtimePython + $q + " -m main %*" + $nl +
+        "exit /b %errorlevel%" + $nl +
+        ":uninstall" + $nl +
+        "powershell -NoProfile -ExecutionPolicy Bypass -File " + $q + "%~dp0uninstall.ps1" + $q + $nl +
+        "exit /b %errorlevel%" + $nl
 Set-Content -Path (Join-Path $bin "321.cmd") -Value $shim -Encoding ASCII
 Set-Content -Path (Join-Path $bin "321CODE.cmd") -Value $shim -Encoding ASCII
-
-Write-Host "[4/4] Adding command folder to user PATH..." -ForegroundColor Magenta
+Copy-Item -LiteralPath (Join-Path $projectRoot "uninstall.ps1") -Destination (Join-Path $bin "uninstall.ps1") -Force
+Write-Host "[4/4] Dodaję komendę 321 do PATH użytkownika..." -ForegroundColor Magenta
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 $pathParts = @()
 if ($userPath) { $pathParts = $userPath -split ";" | Where-Object { $_ } }
 if ($pathParts -notcontains $bin) {
     [Environment]::SetEnvironmentVariable("Path", ((@($pathParts) + $bin) -join ";"), "User")
 }
-
-foreach ($folder in @($appRoot, $runtime, $bin)) {
-    if (Test-Path $folder) {
-        $item = Get-Item -LiteralPath $folder -Force
-        $item.Attributes = $item.Attributes -bor [IO.FileAttributes]::Hidden
-    }
-}
 Write-Host ""
-Write-Host "321 Code is installed." -ForegroundColor Green
-Write-Host "Commands: 321 CODE   or   321CODE" -ForegroundColor Cyan
-Write-Host "Close and reopen CMD before using the command in another terminal."
+Write-Host "✅ Instalacja zakończona!" -ForegroundColor Green
+Write-Host "▶ Uruchom: 321 code" -ForegroundColor Cyan
+Write-Host "🗑️ Odinstaluj: 321 uninstall" -ForegroundColor Yellow
+Write-Host "Zamknij i ponownie otwórz CMD, aby PATH został odświeżony."
