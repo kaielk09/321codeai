@@ -979,13 +979,13 @@ class MainScreen(Screen):
                                 yield Input(value=self.config.get("connection_name", "Custom API"), id="manage-api-name")
                                 yield Label("Adres bazowy (Base URL)")
                                 yield Input(value=self.config.get("base_url", ""), id="manage-api-url")
-                                yield Label("Model")
-                                yield Input(value=self.config.get("model", ""), id="manage-api-model")
+                                yield Label("Model ID — wybierz z listy albo wpisz ręcznie")
+                                yield Input(value=self.config.get("model", ""), placeholder="Model ID", id="manage-api-model")
                                 yield Label("Klucz API")
                                 yield Input(value=self.config.get("api_key", ""), password=True, id="manage-api-key", placeholder="Dla modeli FREE nie jest wymagany")
-                                with Horizontal():
+                                with Vertical(id="manage-api-actions"):
                                     yield Button("TESTUJ I POŁĄCZ", id="manage-api-test", variant="primary")
-                                    yield Button("Zapisz API", id="manage-api-save")
+                                    yield Button("ZAPISZ API", id="manage-api-save")
                                 yield Static("Wybierz model z listy lub wpisz jego dokładny ID. Pola nazwy, adresu i modelu można edytować. Test wykonuje prawdziwe zapytanie do dostawcy.", classes="hint")
 
                         with Vertical(id="terminal-view"):
@@ -1827,7 +1827,7 @@ class MainApp(App):
     #api-manage-scroll Input, #api-manage-scroll Select, #api-manage-scroll Button { width: 100%; }
     #api-setup-scroll Input, #api-setup-scroll Select, #api-setup-scroll Button { width: 100%; }
     #manage-api-actions { width: 100%; height: auto; }
-    #manage-api-actions Button { width: 1fr; }
+    #manage-api-actions Button { width: 100%; }
     #sidebar {
         width: 24;
         min-width: 20;
