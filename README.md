@@ -1,6 +1,6 @@
 # 321 Code
 
-**321 Code AI** to środowisko programistyczne AI dla Windows CMD i Android Termux. Windows używa dopracowanego, ciemnego interfejsu w stylu grafitowo-fioletowym. Termux uruchamia lekki tryb tekstowy, który przyjmuje zwykłe wpisywanie z klawiatury telefonu. 🚀
+**321 Code AI** to środowisko programistyczne AI dla Windows CMD i Android Termux. Obie platformy uruchamiają pełny interfejs Textual; na Termuxie układ dopasowuje się do ekranu telefonu i obsługuje klawiaturę ekranową. 🚀
 
 ## Windows CMD
 
@@ -35,7 +35,7 @@ cd 321codeai
 bash install-termux.sh
 ~~~
 
-Instalator doinstaluje wyłącznie Pythona, skopiuje moduły aplikacji bezpośrednio do prywatnego katalogu i utworzy komendę `321`. Nie wymaga pip, Textual ani środowiska `.venv`. Po instalacji **automatycznie uruchomi mobilny czat tekstowy**, który używa zwykłego wpisywania w terminalu. Następnym razem wpisz `321 CODE`.
+Instalator doinstaluje Pythona, pip oraz bibliotekę Textual w prywatnym środowisku `.venv`, skopiuje pełną aplikację (w tym `main.py`) i utworzy komendę `321`. Po instalacji **automatycznie uruchomi pełne GUI Textual** w terminalu Termux. Następnym razem wpisz `321 CODE`.
 
 Po instalacji z dowolnego katalogu:
 
@@ -49,7 +49,7 @@ Odinstalowanie:
 321 uninstall
 ~~~
 
-Instalator kopiuje aplikację do katalogu ~/.local/share/321code, kopiuje moduły bezpośrednio i dodaje komendę 321 do katalogu $PREFIX/bin. Po instalacji uruchamia aplikację automatycznie.
+Instalator kopiuje aplikację do `~/.local/share/321code`, tworzy prywatne środowisko Pythona z Textual i dodaje komendę `321` do `$PREFIX/bin`. Po instalacji uruchamia pełne GUI automatycznie.
 
 ## Polecenia
 
