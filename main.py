@@ -462,6 +462,16 @@ def apply_agent_proposal(project_root: Path, changes: list[dict]) -> tuple[int, 
         raise
 
 
+def api_key_for_vendor(vendor_slug: str, entered_key: str) -> str:
+    """Return a provider-documented non-secret placeholder for keyless gateways."""
+    if entered_key:
+        return entered_key
+    vendor = get_provider(vendor_slug)
+    if vendor and vendor.get("key_required") is False:
+        return str(vendor.get("anonymous_api_key") or "")
+    return ""
+
+
 def parse_hf_link(value: str) -> tuple[str, str | None]:
     parsed = urllib.parse.urlparse(value.strip())
     if parsed.netloc.lower() not in ("huggingface.co", "www.huggingface.co"):
@@ -602,26 +612,29 @@ class SetupScreen(ModalScreen[bool]):
                     yield Static("Lokalny GGUF: tylko Windows w tej wersji. Na Termux użyj zakładki API.", classes="hint")
                     yield Button("TESTUJ MODEL I POŁĄCZ", id="test-local", variant="primary", disabled=mobile_or_linux)
                 with TabPane("2 • API", id="api-tab"):
-                    provider_count, offer_count = catalog_stats()
-                    yield Static(f"Katalog: {provider_count} dostawców • {offer_count:,} ofert modeli", classes="hint", id="api-catalog-status")
-                    yield Button("ODŚWIEŻ MODELE ONLINE", id="refresh-api-catalog")
-                    yield Label("Szukaj dostawcy API", classes="field-label")
-                    yield Input(placeholder="Wpisz np. OpenRouter, Groq, DeepSeek...", id="api-vendor-search")
-                    yield Select(search_providers("", 2000), prompt="Wybierz dostawcę API", id="api-vendor-select")
-                    yield Label("Szukaj modelu dostawcy", classes="field-label")
-                    yield Input(placeholder="Wpisz fragment nazwy modelu...", id="api-model-search")
-                    yield Select([], prompt="Najpierw wybierz dostawcę", id="api-model-select")
-                    yield Label("Nazwa połączenia", classes="field-label")
-                    yield Input(placeholder="Moje API", id="api-name")
-                    yield Label("Protokół API", classes="field-label")
-                    yield Input(value="openai-compatible", placeholder="openai-compatible / anthropic / gemini / ollama", id="api-provider")
-                    yield Label("Adres bazowy API (np. https://.../v1)", classes="field-label")
-                    yield Input(placeholder="https://api.example.com/v1", id="api-url")
-                    yield Label("Nazwa modelu", classes="field-label")
-                    yield Input(placeholder="nazwa-modelu", id="api-model")
-                    yield Label("Klucz API (opcjonalnie)", classes="field-label")
-                    yield Input(placeholder="Dla modeli FREE nie jest wymagany", password=True, id="api-key")
-                    yield Button("TESTUJ API I POŁĄCZ", id="test-api", variant="primary")
+                    with VerticalScroll(id="api-setup-scroll"):
+                        provider_count, offer_count = catalog_stats()
+                        yield Static(f"Katalog: {provider_count} dostawców • {offer_count:,} ofert modeli", classes="hint", id="api-catalog-status")
+                        yield Button("ODŚWIEŻ MODELE ONLINE", id="refresh-api-catalog")
+                        yield Label("Szukaj dostawcy API", classes="field-label")
+                        yield Input(placeholder="Wpisz np. OpenRouter, Groq, DeepSeek...", id="api-vendor-search")
+                        yield Select(search_providers("", 2000), prompt="Wybierz dostawcę API", id="api-vendor-select")
+                        yield Label("Szukaj modelu dostawcy", classes="field-label")
+                        yield Input(placeholder="Wpisz fragment nazwy modelu...", id="api-model-search")
+                        yield Select([], prompt="Najpierw wybierz dostawcę", id="api-model-select")
+                        yield Label("Nazwa połączenia (możesz wpisać własną)", classes="field-label")
+                        yield Input(placeholder="Moje API", id="api-name")
+                        yield Label("Protokół API", classes="field-label")
+                        yield Input(value="openai-compatible", placeholder="openai-compatible / anthropic / gemini / ollama", id="api-provider")
+                        yield Label("Adres bazowy API (np. https://.../v1)", classes="field-label")
+                        yield Input(placeholder="https://api.example.com/v1", id="api-url")
+                        yield Label("Model ID — możesz wpisać ręcznie", classes="field-label")
+                        yield Input(placeholder="Wybierz z listy albo wpisz ID modelu ręcznie", id="api-model")
+                        yield Label("Klucz API (opcjonalnie)", classes="field-label")
+                        yield Input(placeholder="Dla modeli FREE nie jest wymagany", password=True, id="api-key")
+                        yield Button("TESTUJ API I POŁĄCZ", id="test-api", variant="primary")
+
+                    
                 with TabPane("3 • Hugging Face", id="hf-tab"):
                     yield Label("Link do repozytorium lub pliku modelu", classes="field-label")
                     yield Input(placeholder="https://huggingface.co/owner/model", id="hf-link")
@@ -662,8 +675,9 @@ class SetupScreen(ModalScreen[bool]):
         key_input = self.query_one("#api-key", Input)
         if vendor.get("key_required") is False:
             key_input.value = ""
-            key_input.placeholder = "Nie wymagany — model FREE"
+            key_input.placeholder = "Nie wymagany — uzupełniany automatycznie"
         else:
+            key_input.value = ""
             key_input.placeholder = "Wklej klucz API"
         models = search_models(vendor.get("slug", ""), "", 1000)
         model_select = self.query_one("#api-model-select", Select)
@@ -749,13 +763,20 @@ class SetupScreen(ModalScreen[bool]):
         name = self.query_one("#api-name", Input).value.strip() or "Custom API"
         url = self.query_one("#api-url", Input).value.strip()
         model = self.query_one("#api-model", Input).value.strip()
-        key = self.query_one("#api-key", Input).value.strip()
+        key_input = self.query_one("#api-key", Input)
+        key = api_key_for_vendor(
+            str(self.query_one("#api-vendor-select", Select).value or ""),
+            key_input.value.strip(),
+        )
         if not url or not model:
             self.status("Podaj Base URL oraz nazwę modelu.")
             return
         self.status("Testuję API (limit 90 s)…")
         try:
             provider = self.query_one("#api-provider", Input).value.strip() or "openai-compatible"
+            test_button = self.query_one("#test-api", Button)
+            test_button.disabled = True
+            test_button.label = "TESTUJĘ…"
             answer = await asyncio.to_thread(check_api, url, model, key, provider)
             self.config.update({
                 "source": "api", "connection_name": name, "base_url": url,
@@ -767,6 +788,12 @@ class SetupScreen(ModalScreen[bool]):
             self.dismiss(True)
         except Exception as exc:
             self.status("Test API nieudany: " + str(exc))
+            self.app.notify("Test API nieudany: " + str(exc)[:220], severity="error", timeout=12)
+        finally:
+            if self.is_mounted:
+                test_button = self.query_one("#test-api", Button)
+                test_button.disabled = False
+                test_button.label = "TESTUJ API I POŁĄCZ"
 
     async def run_hf_test(self):
         link = self.query_one("#hf-link", Input).value.strip()
@@ -910,29 +937,31 @@ class MainScreen(Screen):
                                 yield Button("Testuj aktywny model", id="check-active")
                         with Vertical(id="api-view"):
                             yield Static("POŁĄCZENIE API", classes="hero")
-                            provider_count, offer_count = catalog_stats()
-                            yield Static(f"Katalog: {provider_count} dostawców • {offer_count:,} ofert modeli • modele FREE bez klucza API są oznaczone 🆓", classes="hint", id="manage-api-catalog-status")
-                            yield Button("ODŚWIEŻ MODELE ONLINE", id="manage-api-refresh-catalog")
-                            yield Label("Szukaj dostawcy API")
-                            yield Input(placeholder="OpenRouter, Groq, DeepSeek...", id="manage-api-vendor-search")
-                            yield Select(search_providers("", 2000), value=self.config.get("api_vendor") or Select.BLANK, prompt="Wybierz dostawcę", id="manage-api-vendor-select")
-                            yield Label("Szukaj modelu")
-                            yield Input(placeholder="Wpisz nazwę lub fragment modelu...", id="manage-api-model-search")
-                            yield Select(search_models(self.config.get("api_vendor", ""), "", 1000), prompt="Wybierz model dostawcy", id="manage-api-model-select")
-                            yield Label("Protokół API")
-                            yield Input(value=self.config.get("api_provider", "openai-compatible"), id="manage-api-provider", placeholder="openai-compatible / anthropic / gemini / ollama")
-                            yield Label("Nazwa połączenia")
-                            yield Input(value=self.config.get("connection_name", "Custom API"), id="manage-api-name")
-                            yield Label("Adres bazowy (Base URL)")
-                            yield Input(value=self.config.get("base_url", ""), id="manage-api-url")
-                            yield Label("Model")
-                            yield Input(value=self.config.get("model", ""), id="manage-api-model")
-                            yield Label("Klucz API")
-                            yield Input(value=self.config.get("api_key", ""), password=True, id="manage-api-key", placeholder="Dla modeli FREE nie jest wymagany")
-                            with Horizontal():
-                                yield Button("Test połączenia (90 s)", id="manage-api-test", variant="primary")
-                                yield Button("Zapisz API", id="manage-api-save")
-                            yield Static("Test wysyła krótkie zapytanie do wybranego modelu (limit 90 s).", classes="hint")
+                            with VerticalScroll(id="api-manage-scroll"):
+                                provider_count, offer_count = catalog_stats()
+                                yield Static(f"Katalog: {provider_count} dostawców • {offer_count:,} ofert modeli • modele FREE bez klucza API są oznaczone 🆓", classes="hint", id="manage-api-catalog-status")
+                                yield Button("ODŚWIEŻ MODELE ONLINE", id="manage-api-refresh-catalog")
+                                yield Label("Szukaj dostawcy API")
+                                yield Input(placeholder="OpenRouter, Groq, DeepSeek...", id="manage-api-vendor-search")
+                                yield Select(search_providers("", 2000), value=self.config.get("api_vendor") or Select.BLANK, prompt="Wybierz dostawcę", id="manage-api-vendor-select")
+                                yield Label("Szukaj modelu")
+                                yield Input(placeholder="Wpisz nazwę lub fragment modelu...", id="manage-api-model-search")
+                                yield Select(search_models(self.config.get("api_vendor", ""), "", 1000), prompt="Wybierz model dostawcy", id="manage-api-model-select")
+                                yield Label("Protokół API")
+                                yield Input(value=self.config.get("api_provider", "openai-compatible"), id="manage-api-provider", placeholder="openai-compatible / anthropic / gemini / ollama")
+                                yield Label("Nazwa połączenia")
+                                yield Input(value=self.config.get("connection_name", "Custom API"), id="manage-api-name")
+                                yield Label("Adres bazowy (Base URL)")
+                                yield Input(value=self.config.get("base_url", ""), id="manage-api-url")
+                                yield Label("Model")
+                                yield Input(value=self.config.get("model", ""), id="manage-api-model")
+                                yield Label("Klucz API")
+                                yield Input(value=self.config.get("api_key", ""), password=True, id="manage-api-key", placeholder="Dla modeli FREE nie jest wymagany")
+                                with Horizontal():
+                                    yield Button("Test połączenia (90 s)", id="manage-api-test", variant="primary")
+                                    yield Button("Zapisz API", id="manage-api-save")
+                                yield Static("Wybierz model z listy lub wpisz jego dokładny ID. Pola nazwy, adresu i modelu można edytować. Test wykonuje prawdziwe zapytanie do dostawcy.", classes="hint")
+
                         with Vertical(id="terminal-view"):
                             yield Static("TERMINAL", classes="hero")
                             yield Static("Dostępna jest ograniczona lista bezpiecznych komend diagnostycznych.")
@@ -1154,8 +1183,9 @@ class MainScreen(Screen):
         key_input = self.query_one("#manage-api-key", Input)
         if vendor.get("key_required") is False:
             key_input.value = ""
-            key_input.placeholder = "Nie wymagany — model FREE"
+            key_input.placeholder = "Nie wymagany — uzupełniany automatycznie"
         else:
+            key_input.value = ""
             key_input.placeholder = "Klucz API"
         options = search_models(vendor.get("slug", ""), "", 1000)
         model_select = self.query_one("#manage-api-model-select", Select)
@@ -1523,7 +1553,10 @@ class MainScreen(Screen):
         self.config["connection_name"] = self.query_one("#manage-api-name", Input).value.strip() or "Custom API"
         self.config["base_url"] = self.query_one("#manage-api-url", Input).value.strip().rstrip("/")
         self.config["model"] = self.query_one("#manage-api-model", Input).value.strip()
-        self.config["api_key"] = self.query_one("#manage-api-key", Input).value.strip()
+        self.config["api_key"] = api_key_for_vendor(
+            str(self.query_one("#manage-api-vendor-select", Select).value or ""),
+            self.query_one("#manage-api-key", Input).value.strip(),
+        )
         self.config["api_provider"] = self.query_one("#manage-api-provider", Input).value.strip() or "openai-compatible"
         self.config["api_vendor"] = str(self.query_one("#manage-api-vendor-select", Select).value or "")
         self.config["source"] = "api"
@@ -1534,12 +1567,18 @@ class MainScreen(Screen):
     async def test_managed_api(self):
         url = self.query_one("#manage-api-url", Input).value.strip()
         model = self.query_one("#manage-api-model", Input).value.strip()
-        key = self.query_one("#manage-api-key", Input).value.strip()
+        key = api_key_for_vendor(
+            str(self.query_one("#manage-api-vendor-select", Select).value or ""),
+            self.query_one("#manage-api-key", Input).value.strip(),
+        )
         provider = self.query_one("#manage-api-provider", Input).value.strip() or "openai-compatible"
         if not url or not model:
             self.notify("Wpisz adres bazowy API i nazwę modelu.", severity="warning")
             return
         try:
+            test_button = self.query_one("#manage-api-test", Button)
+            test_button.disabled = True
+            test_button.label = "TESTUJĘ…"
             await asyncio.to_thread(check_api, url, model, key, provider)
             self.config.update({
                 "source": "api",
@@ -1553,7 +1592,12 @@ class MainScreen(Screen):
         except Exception as exc:
             self.config["connection_ok"] = False
             write_json(CONFIG_FILE, self.config)
-            self.notify("Test API nie powiódł się: " + str(exc), severity="error")
+            self.notify("Test API nie powiódł się: " + str(exc), severity="error", timeout=12)
+        finally:
+            if self.is_mounted:
+                test_button = self.query_one("#manage-api-test", Button)
+                test_button.disabled = False
+                test_button.label = "Test połączenia (90 s)"
 
     async def check_active(self):
         try:
