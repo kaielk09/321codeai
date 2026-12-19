@@ -620,7 +620,7 @@ class SetupScreen(ModalScreen[bool]):
                     yield Label("Nazwa modelu", classes="field-label")
                     yield Input(placeholder="nazwa-modelu", id="api-model")
                     yield Label("Klucz API (opcjonalnie)", classes="field-label")
-                    yield Input(placeholder="Wklej klucz API", password=True, id="api-key")
+                    yield Input(placeholder="Dla modeli FREE nie jest wymagany", password=True, id="api-key")
                     yield Button("TESTUJ API I POŁĄCZ", id="test-api", variant="primary")
                 with TabPane("3 • Hugging Face", id="hf-tab"):
                     yield Label("Link do repozytorium lub pliku modelu", classes="field-label")
@@ -659,6 +659,12 @@ class SetupScreen(ModalScreen[bool]):
         self.query_one("#api-name", Input).value = vendor.get("name", "")
         self.query_one("#api-url", Input).value = vendor.get("api_base_url", "")
         self.query_one("#api-provider", Input).value = protocol_for_provider(vendor)
+        key_input = self.query_one("#api-key", Input)
+        if vendor.get("key_required") is False:
+            key_input.value = ""
+            key_input.placeholder = "Nie wymagany — model FREE"
+        else:
+            key_input.placeholder = "Wklej klucz API"
         models = search_models(vendor.get("slug", ""), "", 1000)
         model_select = self.query_one("#api-model-select", Select)
         model_select.set_options(models)
@@ -905,7 +911,7 @@ class MainScreen(Screen):
                         with Vertical(id="api-view"):
                             yield Static("POŁĄCZENIE API", classes="hero")
                             provider_count, offer_count = catalog_stats()
-                            yield Static(f"Katalog: {provider_count} dostawców • {offer_count:,} ofert modeli. Dostępność sprawdzisz testem API.", classes="hint", id="manage-api-catalog-status")
+                            yield Static(f"Katalog: {provider_count} dostawców • {offer_count:,} ofert modeli • modele FREE bez klucza API są oznaczone 🆓", classes="hint", id="manage-api-catalog-status")
                             yield Button("ODŚWIEŻ MODELE ONLINE", id="manage-api-refresh-catalog")
                             yield Label("Szukaj dostawcy API")
                             yield Input(placeholder="OpenRouter, Groq, DeepSeek...", id="manage-api-vendor-search")
@@ -922,7 +928,7 @@ class MainScreen(Screen):
                             yield Label("Model")
                             yield Input(value=self.config.get("model", ""), id="manage-api-model")
                             yield Label("Klucz API")
-                            yield Input(value=self.config.get("api_key", ""), password=True, id="manage-api-key")
+                            yield Input(value=self.config.get("api_key", ""), password=True, id="manage-api-key", placeholder="Dla modeli FREE nie jest wymagany")
                             with Horizontal():
                                 yield Button("Test połączenia (90 s)", id="manage-api-test", variant="primary")
                                 yield Button("Zapisz API", id="manage-api-save")
@@ -1145,6 +1151,12 @@ class MainScreen(Screen):
         self.query_one("#manage-api-name", Input).value = vendor.get("name", "")
         self.query_one("#manage-api-url", Input).value = vendor.get("api_base_url", "")
         self.query_one("#manage-api-provider", Input).value = protocol_for_provider(vendor)
+        key_input = self.query_one("#manage-api-key", Input)
+        if vendor.get("key_required") is False:
+            key_input.value = ""
+            key_input.placeholder = "Nie wymagany — model FREE"
+        else:
+            key_input.placeholder = "Klucz API"
         options = search_models(vendor.get("slug", ""), "", 1000)
         model_select = self.query_one("#manage-api-model-select", Select)
         model_select.set_options(options)
