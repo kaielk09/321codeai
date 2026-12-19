@@ -1804,7 +1804,7 @@ class MainApp(App):
         padding: 0 2;
         margin-bottom: 1;
     }
-    #brandbar Static:first-child {
+    #brandbar Static:first-of-type {
         width: 1fr;
         color: #f5eaff;
         content-align: left middle;
@@ -2072,7 +2072,7 @@ class MainApp(App):
     #send-chat { width: 13; min-width: 13; }
     /* 321 Code • refreshed multi-accent theme */
     #brandbar { border: round #36c9c3; background: #10232a; }
-    #brandbar Static:first-child { color: #f3fbff; }
+    #brandbar Static:first-of-type { color: #f3fbff; }
     #connection-status { color: #a7f3d0; background: #12352f; border: round #34d399; }
     #sidebar { border: round #287d86; background: #101c25; }
     .side-label { color: #62d6ce; }
@@ -2228,7 +2228,7 @@ class MainApp(App):
     Screen { background: #080711; color: #eee9fa; }
     #shell { background: #080711; padding: 0 1; }
     #brandbar { height: 3; margin: 0 0 1 0; padding: 0 2; background: #171126; border: round #7650b8; }
-    #brandbar Static:first-child { color: #f5efff; text-style: bold; }
+    #brandbar Static:first-of-type { color: #f5efff; text-style: bold; }
     #connection-status { color: #c9f8e9; background: #142a25; border: round #3b9c7d; padding: 0 2; }
     #sidebar { width: 21; min-width: 19; padding: 1; background: #100d19; border: round #49336b; }
     .side-label { color: #c4a0ff; text-style: bold; padding: 1 1 0 1; }
