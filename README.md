@@ -91,3 +91,10 @@ Dla innego dostawcy sprawdź, czy oferuje protokół OpenAI-compatible. Jeśli u
 ## Bezpieczeństwo
 
 Agent przygotowuje propozycje zmian i wymaga zatwierdzenia. Nie uruchamia wygenerowanego kodu automatycznie. Łącz się wyłącznie z zaufanymi serwerami MCP.
+
+
+## Katalog dostawców API
+
+Konfigurator API zawiera lokalny, przeszukiwalny katalog z 750 wpisami dostawców oraz 10 488 ofertami modeli przypisanymi do dostawców. Wybierz dostawcę, następnie model, a aplikacja uzupełni znany adres bazowy i protokół, jeśli są dostępne w katalogu. Możesz nadal ręcznie zmienić adres, model i protokół albo użyć własnego API.
+
+Katalog pochodzi z [All AI Provider List](https://github.com/foisalislambd/all-ai-provider-list) i jest migawką danych zewnętrznych. Nie oznacza to 10 000 różnych dostawców ani gwarancji, że każdy endpoint działa lub że konto ma do niego dostęp. Zawsze przetestuj połączenie i sprawdź oficjalną dokumentację dostawcy.
