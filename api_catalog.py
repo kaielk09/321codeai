@@ -18,8 +18,19 @@ GREXLABS_MODELS_URL = "https://www.grexlabs.in/api/v1/models"
 GREXLABS_BASE_URL = "https://www.grexlabs.in/api/v1"
 KILO_MODELS_URL = "https://ai-gateway.kilo.ai/api/v1/models"
 KILO_BASE_URL = "https://ai-gateway.kilo.ai/api/v1"
+BLOCKRUN_MODELS_URL = "https://blockrun.ai/api/v1/models"
+BLOCKRUN_BASE_URL = "https://blockrun.ai/api/v1"
 AI_HORDE_MODELS_URL = "https://oai.aihorde.net/v1/models"
 AI_HORDE_BASE_URL = "https://oai.aihorde.net/v1"
+BLOCKRUN_FREE_PROVIDER = {
+    "id": "blockrun-free", "slug": "blockrun-free",
+    "name": "BlockRun",
+    "category": "Free keyless AI",
+    "website": "https://blockrun.ai/free",
+    "api_base_url": BLOCKRUN_BASE_URL,
+    "openai_compatible": True, "key_required": False,
+    "notes": "Wyłącznie modele z billing_mode=free. Bez klucza i portfela; limity IP 10/min i 100/h. Dostępność modeli zmienia się.",
+}
 AI_HORDE_FREE_PROVIDER = {
     "id": "ai-horde-free", "slug": "ai-horde-free",
     "name": "AI Horde (anonimowo, kolejka społecznościowa)",
@@ -142,6 +153,25 @@ def refresh_live_catalog() -> tuple[int, int]:
     except Exception:
         pass
 
+    # BlockRun publishes a live model catalogue with explicit billing_mode.
+    # Keep only currently available chat models marked exactly as free.
+    blockrun_models = []
+    try:
+        blockrun = _read_json_url(BLOCKRUN_MODELS_URL)
+        rows = blockrun.get("data", [])
+        blockrun_models = sorted({
+            str(row.get("id")) for row in rows
+            if isinstance(row, dict) and row.get("id")
+            and row.get("billing_mode") == "free"
+            and row.get("available", True) is not False
+            and ("chat" in row.get("categories", ["chat"]))
+        }, key=str.casefold)
+    except Exception:
+        blockrun_models = []
+    models_by_provider["blockrun-free"] = blockrun_models
+    if blockrun_models:
+        providers.append(dict(BLOCKRUN_FREE_PROVIDER))
+
     # AI Horde exposes an OpenAI-compatible chat front. Its live /models
     # endpoint lists only models currently served by online volunteer workers.
     horde_models = []
@@ -157,7 +187,8 @@ def refresh_live_catalog() -> tuple[int, int]:
     except Exception:
         horde_models = []
     models_by_provider["ai-horde-free"] = horde_models
-    providers.append(dict(AI_HORDE_FREE_PROVIDER))
+    if horde_models:
+        providers.append(dict(AI_HORDE_FREE_PROVIDER))
 
     # Kilo documents anonymous access for model IDs tagged :free.
     kilo_models = []
@@ -174,7 +205,8 @@ def refresh_live_catalog() -> tuple[int, int]:
     if not kilo_models:
         kilo_models = list(KILO_FREE_FALLBACK_MODELS)
     models_by_provider["kilo-free"] = kilo_models
-    providers.append(dict(KILO_FREE_PROVIDER))
+    if kilo_models:
+        providers.append(dict(KILO_FREE_PROVIDER))
 
     # GrexLabs documents 21 :free model IDs plus auto:free. Fetch the live
     # OpenAI-compatible /models list and keep only entries that are truly keyless.
@@ -201,7 +233,7 @@ def refresh_live_catalog() -> tuple[int, int]:
             "providers": providers,
             "models_by_provider": models_by_provider,
             "refreshed_at": __import__("datetime").datetime.now().astimezone().isoformat(),
-            "source": [MODELS_DEV_URL, OPENROUTER_MODELS_URL, GREXLABS_MODELS_URL, KILO_MODELS_URL],
+            "source": [MODELS_DEV_URL, OPENROUTER_MODELS_URL, GREXLABS_MODELS_URL, KILO_MODELS_URL, BLOCKRUN_MODELS_URL, AI_HORDE_MODELS_URL],
         }, ensure_ascii=False),
         encoding="utf-8",
     )
@@ -252,13 +284,14 @@ def load_catalog() -> dict:
         ]
 
     # Always show curated keyless providers before the first online refresh.
-    for slug, provider, fallbacks in (
-        ("ai-horde-free", AI_HORDE_FREE_PROVIDER, []),
+    for slug, provider, fallback in (
         ("grexlabs-free", GREXLABS_FREE_PROVIDER, GREXLABS_FREE_FALLBACK_MODELS),
-        ("kilo-free", KILO_FREE_PROVIDER, KILO_FREE_FALLBACK_MODELS),
+        ("blockrun-free", BLOCKRUN_FREE_PROVIDER, []),
+        ("kilo-free", KILO_FREE_PROVIDER, []),
+        ("ai-horde-free", AI_HORDE_FREE_PROVIDER, []),
     ):
-        # Curated provider URLs must override stale values from old local caches.
-        providers[slug] = dict(provider)
+        # Never show a FREE provider with an empty model list. GrexLabs has
+        # one documented stable fallback ID; other lists must be live/cached.
         cached_models = model_map.get(slug, [])
         if slug == "kilo-free":
             cached_models = [m for m in cached_models if str(m).endswith(":free")]
@@ -268,7 +301,13 @@ def load_catalog() -> dict:
                 if str(m) == "auto:free" or str(m).endswith(":free")
             ]
         if not cached_models:
-            cached_models = list(fallbacks)
+            cached_models = list(fallback)
+        if not cached_models:
+            providers.pop(slug, None)
+            model_map.pop(slug, None)
+            continue
+        # Curated provider URLs and no-key metadata override stale local caches.
+        providers[slug] = dict(provider)
         model_map[slug] = cached_models
 
     data["providers"] = list(providers.values())
@@ -300,7 +339,7 @@ def get_provider(slug: str) -> dict | None:
 def _supports_chat_completions(item: dict) -> bool:
     """Hide scraped web-app endpoints and providers with unsupported protocols."""
     slug = str(item.get("slug", "")).casefold()
-    if slug in {"grexlabs-free", "kilo-free", "ai-horde-free"}:
+    if slug in {"grexlabs-free", "kilo-free", "ai-horde-free", "blockrun-free"}:
         return True
     category = str(item.get("category", "")).casefold().strip()
     if category in {
@@ -323,10 +362,8 @@ def search_providers(query: str = "", limit: int = 100) -> list[tuple[str, str]]
         slug = str(item.get("slug", "")).casefold()
         if slug == "chipotle" or not _supports_chat_completions(item):
             continue
-        # Keep curated FREE providers visible even when their live model
-        # catalogue is temporarily empty; the user can refresh it in the UI.
-        is_keyless = slug in {"ai-horde-free", "grexlabs-free", "kilo-free"}
-        if not is_keyless and not catalog_models.get(slug) and not item.get("popular_models"):
+        # A provider is selectable only when at least one usable model exists.
+        if not catalog_models.get(slug) and not item.get("popular_models"):
             continue
         notes = str(item.get("notes", "")).casefold()
         if "reverse-engineered sockjs" in notes or "amelia.chipotle.com" in str(item.get("api_base_url", "")).casefold():
@@ -342,9 +379,10 @@ def search_providers(query: str = "", limit: int = 100) -> list[tuple[str, str]]
             display_name = f"{name} • FREE" if is_free else name
             rows.append((display_name, slug))
     priority = {
-        "ai-horde-free": 0,
+        "blockrun-free": 0,
         "grexlabs-free": 1,
         "kilo-free": 2,
+        "ai-horde-free": 3,
     }
     rows.sort(key=lambda pair: (
         0 if pair[1] in priority else 1,
