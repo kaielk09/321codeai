@@ -2,16 +2,16 @@
 title 321 Code - Installer
 cd /d "%~dp0"
 echo.
-echo  321 CODE - INSTALLER
-echo  Installing the private runtime and dependencies...
+echo  321 CODE - INSTALATOR
 echo.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1"
 if errorlevel 1 (
   echo.
-  echo Installation failed. See the error above.
+  echo Instalacja nie powiodla sie. Sprawdz komunikat bledu powyzej.
   pause
   exit /b 1
 )
 echo.
-echo Starting 321 Code...
-call "%LOCALAPPDATA%\321Code\bin\321.cmd"
+echo Gotowe! Wpisz w nowym oknie CMD: 321 code
+echo Odinstalowanie: 321 uninstall
+pause
