@@ -323,8 +323,10 @@ def search_providers(query: str = "", limit: int = 100) -> list[tuple[str, str]]
         slug = str(item.get("slug", "")).casefold()
         if slug == "chipotle" or not _supports_chat_completions(item):
             continue
-        # Do not show a provider if the picker cannot offer any model for it.
-        if not catalog_models.get(slug) and not item.get("popular_models"):
+        # Keep curated FREE providers visible even when their live model
+        # catalogue is temporarily empty; the user can refresh it in the UI.
+        is_keyless = slug in {"ai-horde-free", "grexlabs-free", "kilo-free"}
+        if not is_keyless and not catalog_models.get(slug) and not item.get("popular_models"):
             continue
         notes = str(item.get("notes", "")).casefold()
         if "reverse-engineered sockjs" in notes or "amelia.chipotle.com" in str(item.get("api_base_url", "")).casefold():
@@ -335,10 +337,16 @@ def search_providers(query: str = "", limit: int = 100) -> list[tuple[str, str]]
         haystack = f"{name} {slug} {aliases} {item.get('category', '')}".casefold()
         if not q or q in haystack:
             rows.append((name, slug))
-    rows.sort(key=lambda pair: (0 if pair[1] in {
-        "ai-horde-free", "grexlabs-free", "kilo-free", "openrouter", "openai", "anthropic",
-        "google-ai-studio", "groq", "deepseek", "together", "fireworks", "cerebras"
-    } else 1, pair[0].casefold()))
+    priority = {
+        "ai-horde-free": 0,
+        "grexlabs-free": 1,
+        "kilo-free": 2,
+    }
+    rows.sort(key=lambda pair: (
+        0 if pair[1] in priority else 1,
+        priority.get(pair[1], 999),
+        pair[0].casefold(),
+    ))
     return rows[:max(1, int(limit))]
 
 
