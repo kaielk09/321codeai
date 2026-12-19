@@ -1,11 +1,13 @@
 #!/data/data/com.termux/files/usr/bin/bash
-set -euo pipefail
+set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$ROOT"
-
-if [ ! -x ".venv/bin/python" ]; then
-  echo "Brak środowiska Python. Uruchom najpierw: bash install-termux.sh"
+APP_HOME="$HOME/.local/share/321code"
+if [ -f "$APP_HOME/termux_main.py" ]; then
+  TARGET="$APP_HOME/termux_main.py"
+elif [ -f "$ROOT/termux_main.py" ]; then
+  TARGET="$ROOT/termux_main.py"
+else
+  echo "Brak 321 Code. Uruchom: bash install-termux.sh"
   exit 1
 fi
-
-exec .venv/bin/python main.py "$@"
+exec python "$TARGET" "$@"
