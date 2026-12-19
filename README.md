@@ -1,6 +1,6 @@
 # 321 Code
 
-**321 Code** to terminalowe środowisko programistyczne AI dla Windows CMD i Android Termux. Interfejs ma nowy, wielokolorowy ciemny wygląd: turkus, błękit, zieleń, bursztyn i fioletowe detale. 🚀
+**321 Code AI** to środowisko programistyczne AI dla Windows CMD i Android Termux. Windows używa dopracowanego, ciemnego interfejsu w stylu grafitowo-fioletowym. Termux uruchamia lekki tryb tekstowy, który przyjmuje zwykłe wpisywanie z klawiatury telefonu. 🚀
 
 ## Windows CMD
 
@@ -35,7 +35,7 @@ cd 321codeai
 bash install-termux.sh
 ~~~
 
-Instalator doinstaluje pakiety Python i pip, pobierze biblioteki do prywatnego katalogu aplikacji, utworzy komendę `321` i **uruchomi aplikację automatycznie po zakończeniu instalacji**. Następnym razem wpisz `321 CODE`.
+Instalator doinstaluje pakiety Python i pip, pobierze biblioteki do prywatnego katalogu aplikacji, utworzy komendę `321` i **uruchomi mobilny czat tekstowy automatycznie po zakończeniu instalacji**. Tryb tekstowy używa standardowego pola terminala `input()`, zamiast mobilnych pól interfejsu Textual. Następnym razem wpisz `321 CODE`.
 
 Po instalacji z dowolnego katalogu:
 
@@ -84,7 +84,7 @@ Dla innego dostawcy sprawdź, czy oferuje protokół OpenAI-compatible. Jeśli u
 ## Modele i ograniczenia
 
 - **Windows:** lokalny plik GGUF może być uruchamiany przez llama.cpp CPU. Automatyczny dobór CUDA/GPU nie jest jeszcze dostępny.
-- **Termux:** działa interfejs, czat przez skonfigurowane API, praca na plikach i agent. Lokalny silnik GGUF nie jest obecnie obsługiwany w tej wersji.
+- **Termux:** domyślnie uruchamia tryb mobilny oparty na zwykłym terminalowym wpisywaniu tekstu. Obsługuje czat API, zmianę dostawcy/modelu i lokalną historię rozmów. Interfejs Textual można wymusić poleceniem `321 CODE --tui`. Lokalny silnik GGUF nie jest obecnie obsługiwany w tej wersji.
 - Klucz API jest wymagany tylko wtedy, gdy wybrana usługa API go wymaga. Lokalny model na Windows nie potrzebuje klucza API.
 - W Termux może być potrzebne polecenie termux-setup-storage, aby uzyskać dostęp do plików telefonu.
 
@@ -129,3 +129,8 @@ Przycisk **TESTUJ API I POŁĄCZ** wykonuje prawdziwe krótkie zapytanie do wybr
 Przycisk **ODŚWIEŻ MODELE ONLINE** aktualizuje dostępne listy. Gdy jeden katalog jest niedostępny, pozostałe dostawcy nadal mogą zostać odświeżeni. Jeśli endpoint z modelami nie odpowiada, pozostaje krótka lista zapasowa; nie jest ona gwarancją dostępności.
 
 **Ważne:** to są zewnętrzne usługi, nie modele uruchomione lokalnie. Mogą mieć limity, kolejki, przerwy i zmieniać katalog. Przy trybie anonimowym adres IP może być objęty wspólnym limitem. Nie wysyłaj haseł, tokenów, danych prywatnych ani poufnego kodu. W szczególności Kilo informuje, że Auto Free może kierować zapytania do dostawców zapisujących prompty i odpowiedzi.
+
+
+## Dostawcy FREE
+
+Lista modeli jest pobierana na żywo. BlockRun, GrexLabs i Kilo udostępniają bezpłatne modele bez klucza API; AI Horde jest pokazywany tylko wtedy, gdy są aktywne modele. Aplikacja ukrywa dostawców z pustą listą modeli.
