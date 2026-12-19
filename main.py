@@ -954,9 +954,11 @@ class MainScreen(Screen):
                                 yield Label("Szukaj dostawcy API")
                                 yield Input(placeholder="OpenRouter, Groq, DeepSeek...", id="manage-api-vendor-search")
                                 yield Select(search_providers("", 2000), value=self.config.get("api_vendor") or Select.BLANK, prompt="Wybierz dostawcę", id="manage-api-vendor-select")
+                                yield Static("Po wyborze automatycznie uzupełnimy pola.", classes="hint", id="manage-api-selection-status")
                                 yield Label("Szukaj modelu")
                                 yield Input(placeholder="Wpisz nazwę lub fragment modelu...", id="manage-api-model-search")
                                 yield Select(search_models(self.config.get("api_vendor", ""), "", 1000), prompt="Wybierz model dostawcy", id="manage-api-model-select")
+                                yield Button("WSTAW WYBRANY MODEL", id="manage-api-use-model")
                                 yield Label("Protokół API")
                                 yield Input(value=self.config.get("api_provider", "openai-compatible"), id="manage-api-provider", placeholder="openai-compatible / anthropic / gemini / ollama")
                                 yield Label("Nazwa połączenia")
@@ -1184,26 +1186,29 @@ class MainScreen(Screen):
 
     @on(Select.Changed, "#manage-api-vendor-select")
     def choose_managed_vendor(self, event: Select.Changed) -> None:
-        vendor = get_provider(str(event.value or ""))
+        slug = str(self.query_one("#manage-api-vendor-select", Select).value or event.value or "")
+        vendor = get_provider(slug)
         if not vendor:
             return
         self.query_one("#manage-api-name", Input).value = vendor.get("name", "")
         self.query_one("#manage-api-url", Input).value = vendor.get("api_base_url", "")
         self.query_one("#manage-api-provider", Input).value = protocol_for_provider(vendor)
         key_input = self.query_one("#manage-api-key", Input)
-        if vendor.get("key_required") is False:
-            key_input.value = ""
-            key_input.placeholder = "Nie wymagany — uzupełniany automatycznie"
-        else:
-            key_input.value = ""
-            key_input.placeholder = "Klucz API"
+        key_input.value = ""
+        key_input.placeholder = "Nie wymagany — tryb anonimowy" if vendor.get("key_required") is False else "Wklej klucz API"
         options = search_models(vendor.get("slug", ""), "", 1000)
         model_select = self.query_one("#manage-api-model-select", Select)
         model_select.set_options(options)
         self.query_one("#manage-api-model-search", Input).value = ""
+        model_input = self.query_one("#manage-api-model", Input)
         if options:
-            self.query_one("#manage-api-model", Input).value = options[0][1]
-            model_select.value = options[0][1]
+            first_model = str(options[0][1])
+            model_input.value = first_model
+            model_select.value = first_model
+            self.query_one("#manage-api-selection-status", Static).update(f"Wybrano {vendor.get('name', slug)} • model: {first_model}")
+        else:
+            model_input.value = ""
+            self.query_one("#manage-api-selection-status", Static).update("Brak listy modeli — wpisz Model ID ręcznie.")
 
     @on(Input.Changed, "#manage-api-model-search")
     def filter_managed_models(self, event: Input.Changed) -> None:
@@ -1275,6 +1280,11 @@ class MainScreen(Screen):
             await self.run_command()
         elif action == "manage-api-refresh-catalog":
             await self.refresh_managed_api_catalog()
+        elif action == "manage-api-use-model":
+            selected = self.query_one("#manage-api-model-select", Select).value
+            if selected:
+                self.query_one("#manage-api-model", Input).value = str(selected)
+                self.notify("Wstawiono wybrany Model ID.")
         elif action == "manage-api-test":
             await self.test_managed_api()
         elif action == "manage-api-save":
