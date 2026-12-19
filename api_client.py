@@ -94,5 +94,9 @@ def api_chat(base_url, model, api_key, messages, provider="openai-compatible", t
     return content
 
 def check_api(base_url, model, api_key, provider="openai-compatible"):
-    return api_chat(base_url,model,api_key,[{"role":"user","content":"Reply only: OK"}],
-                    provider=provider,timeout=90,retries=1)
+    """Run a short real generation test without blocking a phone for 90 seconds."""
+    return api_chat(
+        base_url, model, api_key,
+        [{"role": "user", "content": "Reply only: OK"}],
+        provider=provider, timeout=40, retries=0
+    )
