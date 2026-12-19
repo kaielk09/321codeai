@@ -22,6 +22,7 @@ from textual.app import App, ComposeResult
 from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen, Screen
 from mcp_integration import MCPError, MCPManager
+from api_client import api_chat, check_api
 
 from textual.widgets import (
     Button, ContentSwitcher, Input, Label, RichLog, Static, TabbedContent,
@@ -35,7 +36,7 @@ CONFIG_FILE = APP_DIR / "config.json"
 MODELS_FILE = APP_DIR / "models.json"
 HISTORY_FILE = APP_DIR / "chat_history.json"
 DEFAULT_CONFIG = {
-    "source": "", "base_url": "", "model": "", "api_key": "",
+    "source": "", "base_url": "", "model": "", "api_key": "", "api_provider": "openai-compatible",
     "model_path": "", "llama_server": "", "project_dir": "",
     "max_files": 20, "max_actions": 50, "require_approval": True,
     "connection_ok": False
@@ -237,51 +238,6 @@ def model_display_name(config: dict) -> str:
     if source in ("local", "huggingface") and model_path:
         return Path(model_path).stem
     return str(config.get("connection_name") or config.get("model") or "Podłączony model")
-
-
-def api_chat(base_url: str, model: str, api_key: str, messages: list[dict], timeout=180, retries=2) -> str:
-    """Call the selected model with bounded retries for temporary connection failures."""
-    url = base_url.rstrip("/") + "/chat/completions"
-    payload = json.dumps({"model": model or "local-model", "messages": messages, "temperature": 0.4}).encode("utf-8")
-    headers = {"Content-Type": "application/json", "Connection": "close"}
-    if api_key:
-        headers["Authorization"] = "Bearer " + api_key
-    last_error = None
-    for attempt in range(max(0, retries) + 1):
-        request = urllib.request.Request(url, data=payload, headers=headers, method="POST")
-        try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
-                data = json.loads(response.read().decode("utf-8"))
-            content = data["choices"][0]["message"].get("content", "")
-            if isinstance(content, list):
-                content = "\n".join(str(part.get("text", part)) if isinstance(part, dict) else str(part) for part in content)
-            if not str(content).strip():
-                raise RuntimeError("Model odpowiedział, ale zwrócił pustą wiadomość.")
-            return str(content)
-        except urllib.error.HTTPError as exc:
-            last_error = exc
-            if exc.code not in (408, 425, 429, 500, 502, 503, 504):
-                detail = ""
-                try:
-                    detail = exc.read(1000).decode("utf-8", errors="replace")
-                except Exception:
-                    pass
-                raise RuntimeError(f"Serwer modelu zwrócił HTTP {exc.code}. {detail}".strip()) from exc
-            if attempt >= retries:
-                # Treat a persistent temporary server failure like a dropped connection;
-                # local llama.cpp can then be restarted by request_connected_model().
-                raise urllib.error.URLError(f"Serwer modelu nadal zwraca HTTP {exc.code}.") from exc
-        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as exc:
-            last_error = exc
-            if attempt >= retries:
-                raise
-        time.sleep(min(8, 2 ** attempt))
-    raise RuntimeError("Nie udało się połączyć z modelem: " + str(last_error))
-
-
-def check_api(base_url: str, model: str, api_key: str) -> str:
-    return api_chat(base_url, model, api_key, [{"role": "user", "content": "Reply only: OK"}], timeout=90, retries=1)
-
 
 
 def ensure_llama_runtime() -> Path:
@@ -646,7 +602,7 @@ class SetupScreen(ModalScreen[bool]):
                     yield Button("TESTUJ MODEL I POŁĄCZ", id="test-local", variant="primary", disabled=mobile_or_linux)
                 with TabPane("2 • API", id="api-tab"):
                     yield Label("Nazwa połączenia", classes="field-label")
-                    yield Input(placeholder="Moje API", id="api-name")
+                    yield Input(placeholder="Moje API", id="api-name")\n                    yield Label("Protokół API", classes="field-label")\n                    yield Input(value="openai-compatible", placeholder="openai-compatible / anthropic / gemini / ollama", id="api-provider")
                     yield Label("Adres bazowy API (np. https://.../v1)", classes="field-label")
                     yield Input(placeholder="https://api.example.com/v1", id="api-url")
                     yield Label("Nazwa modelu", classes="field-label")
@@ -736,10 +692,10 @@ class SetupScreen(ModalScreen[bool]):
             return
         self.status("Testuję API (limit 90 s)…")
         try:
-            answer = await asyncio.to_thread(check_api, url, model, key)
+            provider = self.query_one("#api-provider", Input).value.strip() or "openai-compatible"\n            answer = await asyncio.to_thread(check_api, url, model, key, provider)
             self.config.update({
                 "source": "api", "connection_name": name, "base_url": url,
-                "model": model, "api_key": key, "model_path": "",
+                "model": model, "api_key": key, "api_provider": provider, "model_path": "",
                 "connection_ok": True
             })
             write_json(CONFIG_FILE, self.config)
@@ -890,7 +846,7 @@ class MainScreen(Screen):
                                 yield Button("Testuj aktywny model", id="check-active")
                         with Vertical(id="api-view"):
                             yield Static("POŁĄCZENIE API", classes="hero")
-                            yield Static("Skonfiguruj zgodne z OpenAI API. Klucz jest przechowywany lokalnie na tym komputerze.", classes="hint")
+                            yield Static("Obsługiwane protokoły: OpenAI-compatible, Anthropic, Gemini i Ollama. Inne usługi mogą działać przez OpenAI-compatible.", classes="hint")\n                            yield Label("Protokół API")\n                            yield Input(value=self.config.get("api_provider", "openai-compatible"), id="manage-api-provider", placeholder="openai-compatible / anthropic / gemini / ollama")
                             yield Label("Nazwa połączenia")
                             yield Input(value=self.config.get("connection_name", "Custom API"), id="manage-api-name")
                             yield Label("Adres bazowy (Base URL)")
@@ -1258,7 +1214,7 @@ class MainScreen(Screen):
         """Retry the configured endpoint and restart a stopped local server once."""
         local = self.config.get("source") in ("local", "huggingface")
         timeout = 600 if local else 240
-        args = (self.config["base_url"], self.config["model"], self.config.get("api_key", ""), messages)
+        args = (self.config["base_url"], self.config["model"], self.config.get("api_key", ""), messages, self.config.get("api_provider", "openai-compatible"))
         try:
             return await asyncio.to_thread(api_chat, *args, timeout=timeout, retries=2)
         except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as first_error:
@@ -1460,7 +1416,7 @@ class MainScreen(Screen):
             self.config.update({
                 "source": "api",
                 "connection_name": self.query_one("#manage-api-name", Input).value.strip() or "Custom API",
-                "base_url": url.rstrip("/"), "model": model, "api_key": key,
+                "base_url": url.rstrip("/"), "model": model, "api_key": key, "api_provider": provider,
                 "connection_ok": True, "model_path": ""
             })
             write_json(CONFIG_FILE, self.config)
@@ -1472,7 +1428,7 @@ class MainScreen(Screen):
 
     async def check_active(self):
         try:
-            await asyncio.to_thread(check_api, self.config["base_url"], self.config["model"], self.config.get("api_key", ""))
+            await asyncio.to_thread(check_api, self.config["base_url"], self.config["model"], self.config.get("api_key", ""), self.config.get("api_provider", "openai-compatible"))
             self.notify("Aktywny model poprawnie generuje odpowiedzi.", severity="information")
         except Exception as exc:
             self.notify("Test modelu nie powiódł się: " + str(exc), severity="error")
