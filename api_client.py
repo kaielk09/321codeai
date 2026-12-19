@@ -82,6 +82,13 @@ def api_chat(base_url, model, api_key, messages, provider="openai-compatible", t
         headers={"Authorization":"Bearer "+api_key} if api_key else {}
         data=_post(url,{"model":model,"messages":msgs,"stream":False,"options":{"temperature":0.4}},headers,timeout,retries)
         content=_text(data.get("message",{}).get("content",""))
+    elif provider in ("aihorde", "ai-horde"):
+        # AI Horde's OpenAI-compatible front accepts the shared anonymous key.
+        # Anonymous requests are free but have the lowest queue priority.
+        url=base if base.endswith("/chat/completions") else base+"/chat/completions"
+        token=api_key.strip() if api_key and api_key.strip() else "0000000000"
+        headers={"Authorization":"Bearer "+token,"X-Title":"321 Code AI"}
+        data=_post(url,{"model":model,"messages":msgs,"temperature":0.4},headers,timeout,retries)
     else:
         # OpenAI-compatible: OpenAI, OpenRouter, Groq, Together, DeepSeek,
         # Mistral, Fireworks, vLLM, llama.cpp and custom gateways.
