@@ -268,11 +268,29 @@ def get_provider(slug: str) -> dict | None:
     return None
 
 
+def _supports_chat_completions(item: dict) -> bool:
+    """Hide scraped web-app endpoints and providers with unsupported protocols."""
+    slug = str(item.get("slug", "")).casefold()
+    if slug in {"grexlabs-free", "kilo-free"}:
+        return True
+    category = str(item.get("category", "")).casefold().strip()
+    if category in {
+        "no-auth", "web cookie", "web agent", "oauth", "search",
+        "embeddings", "image / video", "audio",
+    }:
+        return False
+    if not item.get("api_base_url"):
+        return False
+    if slug in {"anthropic", "claude", "google-ai-studio", "gemini", "google", "ollama", "ollama-cloud"}:
+        return True
+    return item.get("openai_compatible") is True
+
+
 def search_providers(query: str = "", limit: int = 100) -> list[tuple[str, str]]:
     q = str(query or "").strip().casefold()
     rows = []
     for item in all_providers():
-        if str(item.get("slug", "")).casefold() == "chipotle":
+        if str(item.get("slug", "")).casefold() == "chipotle" or not _supports_chat_completions(item):
             continue
         notes = str(item.get("notes", "")).casefold()
         if "reverse-engineered sockjs" in notes or "amelia.chipotle.com" in str(item.get("api_base_url", "")).casefold():
