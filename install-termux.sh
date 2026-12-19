@@ -25,25 +25,22 @@ echo "╚═══════════════════════�
 echo
 echo "1/4 • Aktualizacja pakietów i instalacja Pythona..."
 pkg update -y
-pkg install -y python python-pip
+pkg install -y python
 
 echo
 echo "2/4 • Kopiowanie aplikacji..."
 mkdir -p "$APP_HOME" "$BIN_DIR"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-for file in main.py mcp_integration.py api_client.py api_catalog.py api_catalog.json termux_mode.py requirements.txt; do
+for file in termux_main.py api_client.py api_catalog.py api_catalog.json termux_mode.py; do
   if [ ! -f "$ROOT/$file" ]; then
     echo "Brakuje pliku: $ROOT/$file"
     exit 1
   fi
   cp "$ROOT/$file" "$APP_HOME/$file"
 done
-mkdir -p "$APP_HOME/vendor"
-
 echo
-echo "3/4 • Instalowanie bibliotek..."
-python -m pip install --disable-pip-version-check --no-warn-script-location --target "$APP_HOME/vendor" -r "$APP_HOME/requirements.txt"
-PYTHONPATH="$APP_HOME/vendor" python -m py_compile "$APP_HOME/main.py" "$APP_HOME/mcp_integration.py" "$APP_HOME/api_client.py" "$APP_HOME/api_catalog.py" "$APP_HOME/termux_mode.py"
+echo "3/4 • Sprawdzanie modułów (bez pip i dodatkowych bibliotek)..."
+python -m py_compile "$APP_HOME/termux_main.py" "$APP_HOME/api_client.py" "$APP_HOME/api_catalog.py" "$APP_HOME/termux_mode.py"
 
 echo
 echo "4/4 • Tworzenie komendy 321..."
@@ -70,13 +67,12 @@ if [ "$ACTION" != "code" ]; then
 fi
 
 shift
-if [ ! -f "$APP_HOME/main.py" ]; then
+if [ ! -f "$APP_HOME/termux_main.py" ]; then
   echo "Nie znaleziono instalacji. Uruchom ponownie instalator."
   exit 1
 fi
 cd "$APP_HOME"
-export PYTHONPATH="$APP_HOME/vendor${PYTHONPATH:+:$PYTHONPATH}"
-exec python "$APP_HOME/main.py" --plain "$@"
+exec python "$APP_HOME/termux_main.py" "$@"
 WRAPPER
 chmod 755 "$SCRIPT_PATH"
 
