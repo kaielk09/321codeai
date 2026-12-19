@@ -798,18 +798,18 @@ class MainScreen(Screen):
     def compose(self) -> ComposeResult:
         with Vertical(id="shell"):
             with Horizontal(id="brandbar"):
-                yield Static("[b #d9b8ff]321[/] [bold #f2eaff]CODE[/]  [#9a88ac]AI WORKSPACE[/]", markup=True)
+                yield Static("[b #55e0d2]🚀 321[/] [bold #f2eaff]CODE[/]  [#72c9e8]AI WORKSPACE[/]", markup=True)
                 source_label = "LOKALNY" if self.config.get("source") in ("local", "huggingface") else "API"
                 yield Static(f"●  {source_label}  •  {model_display_name(self.config)[:28]}", id="connection-status")
             with Horizontal(id="workspace-layout"):
                 with Vertical(id="sidebar"):
-                    yield Static("NAWIGACJA", classes="side-label")
+                    yield Static("🧭 NAWIGACJA", classes="side-label")
                     yield Button("✦  Czat", id="nav-chat", classes="nav-button active")
                     yield Button("◈  Agent", id="nav-agent", classes="nav-button")
                     yield Button("</>  Edytor kodu", id="nav-code", classes="nav-button")
                     yield Button("▣  Projekty", id="nav-projects", classes="nav-button")
                     yield Button("◉  Modele", id="nav-models", classes="nav-button")
-                    yield Static("USTAWIENIA", classes="side-label")
+                    yield Static("⚙️ USTAWIENIA", classes="side-label")
                     yield Button("⇄  Połączenie API", id="nav-api", classes="nav-button")
                     yield Button("⌘  Terminal", id="nav-terminal", classes="nav-button")
                     yield Button("⚙  Ustawienia", id="nav-settings", classes="nav-button")
@@ -820,7 +820,7 @@ class MainScreen(Screen):
                     with ContentSwitcher(initial="chat-view", id="workspace"):
                         with Vertical(id="chat-view"):
                             with Vertical(id="chat-layout"):
-                                yield Static("ROZMOWA Z MODELEM", classes="hero")
+                                yield Static("💬 ROZMOWA Z MODELEM", classes="hero")
                                 yield Static("Połączenie: " + model_display_name(self.config), id="chat-model")
                                 yield RichLog(id="chat-log", wrap=True, markup=True, highlight=True)
                                 yield Static("Brak załączników", id="attachment-list")
@@ -834,7 +834,7 @@ class MainScreen(Screen):
                                     yield Button("WYŚLIJ ↗", id="send-chat", variant="primary")
                                 yield Static("Załączone pliki są używane do analizy. Wygenerowany kod nie jest uruchamiany automatycznie.", classes="hint")
                         with Vertical(id="agent-view"):
-                            yield Static("AGENT PROGRAMISTYCZNY", classes="hero")
+                            yield Static("🧠 AGENT PROGRAMISTYCZNY", classes="hero")
                             yield Static("Lokalny agent projektowy • analiza → propozycja → zatwierdzenie", classes="subhero")
                             yield Static("Agent czyta pliki projektu i przygotowuje zmiany. Nic nie zapisze bez Twojego zatwierdzenia. Nie uruchamia wygenerowanego kodu.", classes="hint")
                             yield Input(placeholder="Opisz zadanie, np. napraw błędy i dodaj obsługę konfiguracji", id="agent-task")
@@ -844,7 +844,7 @@ class MainScreen(Screen):
                             yield RichLog(id="agent-log", wrap=True, markup=True, highlight=True)
                             yield Static(f"Limit plików: {self.config.get('max_files', 20)} • Limit akcji: {self.config.get('max_actions', 50)} • Zatwierdzanie: wymagane", classes="hint")
                         with Vertical(id="code-view"):
-                            yield Static("EDYTOR KODU", classes="hero")
+                            yield Static("🧩 EDYTOR KODU", classes="hero")
                             with Horizontal():
                                 yield Input(placeholder="Ścieżka do istniejącego pliku (opcjonalnie)", id="code-open-path")
                                 yield Button("[ + ]", id="browse-code-file", tooltip="Wybierz plik z folderu")
@@ -1857,6 +1857,51 @@ class MainApp(App):
     ContentSwitcher > Vertical { padding: 1; }
     #chat-actions Button { min-width: 9; padding: 0 1; }
     #send-chat { width: 13; min-width: 13; }
+    /* 321 Code • refreshed multi-accent theme */
+    #brandbar { border: round #36c9c3; background: #10232a; }
+    #brandbar Static:first-child { color: #f3fbff; }
+    #connection-status { color: #a7f3d0; background: #12352f; border: round #34d399; }
+    #sidebar { border: round #287d86; background: #101c25; }
+    .side-label { color: #62d6ce; }
+    Button.nav-button { background: #101c25; color: #c9dce7; }
+    Button.nav-button:hover { background: #173c48; color: #ffffff; }
+    Button.nav-button.active { background: #17616a; color: #ffffff; border-left: tall #55e0d2; }
+    #side-footer { color: #78b9c5; border-top: solid #287d86; }
+    ContentSwitcher > Vertical { border: round #286b78; background: #101a23; }
+    .hero { color: #f4fbff; border-bottom: solid #36c9c3; }
+    .subhero { color: #8edbd7; } .hint { color: #a5b8c5; }
+    #chat-model { color: #72d9ed; }
+    #chat-log { border: round #398fc4; background: #0c1722; scrollbar-color: #398fc4; }
+    #attachment-list { color: #f4d28b; background: #282216; border: round #b98b42; }
+    #chat-input { border: round #398fc4; background: #132333; }
+    #chat-input:focus { border: round #5be0d2; background: #17313c; }
+    #send-chat { background: #176d91; border: round #56c9e8; }
+    Input { color: #f3f8fc; border: round #527b91; background: #14222e; }
+    Input:focus { border: round #55d6c8; background: #19313a; }
+    TextArea { color: #f3f8fc; border: round #527b91; background: #0c1722; }
+    TextArea:focus { border: round #55d6c8; }
+    Button { border: round #527b91; background: #1b2b38; color: #eef7fb; }
+    Button:hover { background: #24566a; border: round #55d6c8; color: #ffffff; }
+    Button.-primary { background: #176d91; border: round #56c9e8; color: #ffffff; }
+    Button.-primary:hover { background: #2088a8; }
+    #browse-code-file, #browse-gguf { background: #176d91; border: round #56c9e8; }
+    RichLog { color: #eaf5fa; border: round #527b91; background: #0c1722; }
+    Label { color: #8edbd7; } Static { color: #d9e8ee; }
+    ScrollBar { background: #14232e; color: #43b9c4; }
+    #setup-card { border: round #56c9e8; background: #111f2a; }
+    #setup-title { color: #f4fbff; } #setup-subtitle { color: #9acbd3; }
+    .field-label { color: #77d7d0; }
+    TabbedContent { border: round #398fc4; background: #101c27; }
+    Tab { background: #1a2a38; color: #d4e9f0; }
+    Tab:hover { background: #24566a; color: #ffffff; }
+    Tab.-active { background: #176d91; color: #ffffff; }
+    TabPane { background: #101c27; }
+    #setup-status { color: #c8f4e4; border-top: solid #34a98e; }
+    ConfirmScreen { background: #08131de8; }
+    #confirm-box { border: round #56c9e8; background: #111f2a; }
+    #agent-log { border: round #d49a53; } #project-files { border: round #34a98e; }
+    #terminal-output { border: round #398fc4; } #history-log { border: round #a78bfa; }
+    #model-list { border: round #e3b45e; }
     """
 
     def __init__(self):
