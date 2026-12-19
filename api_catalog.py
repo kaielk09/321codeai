@@ -113,10 +113,14 @@ def _provider_models(provider_data: dict) -> list[str]:
 
 def refresh_live_catalog() -> tuple[int, int]:
     """Refresh provider/model lists, including live no-key GrexLabs free models."""
-    remote = _read_json_url(MODELS_DEV_URL)
-    provider_map = remote.get("providers", remote)
-    if not isinstance(provider_map, dict):
-        raise ValueError("Nie rozpoznano listy dostawców w Models.dev.")
+    try:
+        remote = _read_json_url(MODELS_DEV_URL)
+        provider_map = remote.get("providers", remote)
+        if not isinstance(provider_map, dict):
+            provider_map = {}
+    except Exception:
+        # A failure of the general catalogue must not block keyless gateways.
+        provider_map = {}
 
     providers = []
     models_by_provider = {}
