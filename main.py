@@ -542,6 +542,10 @@ class SetupScreen(ModalScreen[bool]):
     CSS = """
     SetupScreen { align: center middle; background: #08060dcc; }
     #setup-card { width: 92%; max-width: 104; height: 90%; border: round #7544a8; background: #100b18; padding: 1 2; }
+    #setup-card.mobile-setup { width: 100%; max-width: 100%; height: 100%; padding: 0 1; }
+    #setup-card.mobile-setup TabPane { padding: 0 1; }
+    #setup-card.mobile-setup Input, #setup-card.mobile-setup Select, #setup-card.mobile-setup Button { width: 100%; }
+    #api-setup-scroll { height: 1fr; width: 100%; padding: 0; }
     #setup-title { color: #e4caff; text-style: bold; text-align: center; padding: 1; }
     #setup-subtitle { color: #a99ab9; text-align: center; padding-bottom: 1; }
     .field-label { color: #c9a8ef; padding-top: 1; }
