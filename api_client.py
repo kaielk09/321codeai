@@ -4,18 +4,42 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
+import time
 
-def _post(url, payload, headers, timeout):
-    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type":"application/json","Connection":"close",**headers}, method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as response:
-            data=json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        detail=exc.read(2000).decode("utf-8",errors="replace")
-        raise RuntimeError(f"HTTP {exc.code}: {detail or exc.reason}") from exc
-    if not isinstance(data,dict): raise RuntimeError("API zwróciło nieprawidłowy JSON.")
-    return data
+def _post(url, payload, headers, timeout, retries=1):
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Accept": "application/json",
+                 "User-Agent": "321-Code-AI/1.1", "Connection": "close", **headers},
+        method="POST",
+    )
+    attempts = max(1, int(retries) + 1)
+    for attempt in range(attempts):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as response:
+                raw = response.read().decode("utf-8", errors="replace")
+            try:
+                data = json.loads(raw)
+            except json.JSONDecodeError as exc:
+                raise RuntimeError("API zwróciło nieprawidłowy JSON: " + raw[:500]) from exc
+            if not isinstance(data, dict):
+                raise RuntimeError("API zwróciło nieprawidłowy format odpowiedzi.")
+            return data
+        except urllib.error.HTTPError as exc:
+            detail = exc.read(2000).decode("utf-8", errors="replace")
+            message = f"HTTP {exc.code}: {detail or exc.reason}"
+            if exc.code == 429 or 500 <= exc.code < 600:
+                if attempt + 1 < attempts:
+                    time.sleep(min(2 ** attempt, 4))
+                    continue
+            raise RuntimeError(message) from exc
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+            if attempt + 1 >= attempts:
+                reason = getattr(exc, "reason", exc)
+                raise RuntimeError(f"Nie można połączyć z API ({url}): {reason}") from exc
+            time.sleep(min(2 ** attempt, 4))
+    raise RuntimeError("Nie udało się uzyskać odpowiedzi z API.")
 
 def _text(value):
     if isinstance(value,str): return value
@@ -39,7 +63,7 @@ def api_chat(base_url, model, api_key, messages, provider="openai-compatible", t
         system="\n\n".join(m["content"] for m in msgs if m["role"]=="system")
         payload={"model":model,"max_tokens":2048,"messages":[m for m in msgs if m["role"]!="system"]}
         if system: payload["system"]=system
-        data=_post(url,payload,{"x-api-key":api_key,"anthropic-version":"2023-06-01"},timeout)
+        data=_post(url,payload,{"x-api-key":api_key,"anthropic-version":"2023-06-01"},timeout,retries)
         content=_text(data.get("content",[]))
     elif provider in ("gemini","google","google-gemini"):
         root=base if base.endswith(("/v1","/v1beta")) else base+"/v1beta"
@@ -50,20 +74,20 @@ def api_chat(base_url, model, api_key, messages, provider="openai-compatible", t
                   for m in msgs if m["role"]!="system"]
         payload={"contents":contents,"generationConfig":{"temperature":0.4}}
         if sysmsg: payload["systemInstruction"]={"parts":[{"text":sysmsg}]}
-        data=_post(url,payload,{},timeout)
+        data=_post(url,payload,{},timeout,retries)
         candidates=data.get("candidates") or []
         content=_text(candidates[0].get("content",{}).get("parts",[])) if candidates else ""
     elif provider in ("ollama","ollama-native"):
         url=base if base.endswith("/api/chat") else base+"/api/chat"
         headers={"Authorization":"Bearer "+api_key} if api_key else {}
-        data=_post(url,{"model":model,"messages":msgs,"stream":False,"options":{"temperature":0.4}},headers,timeout)
+        data=_post(url,{"model":model,"messages":msgs,"stream":False,"options":{"temperature":0.4}},headers,timeout,retries)
         content=_text(data.get("message",{}).get("content",""))
     else:
         # OpenAI-compatible: OpenAI, OpenRouter, Groq, Together, DeepSeek,
         # Mistral, Fireworks, vLLM, llama.cpp and custom gateways.
         url=base if base.endswith("/chat/completions") else base+"/chat/completions"
         headers={"Authorization":"Bearer "+api_key} if api_key else {}
-        data=_post(url,{"model":model,"messages":msgs,"temperature":0.4},headers,timeout)
+        data=_post(url,{"model":model,"messages":msgs,"temperature":0.4},headers,timeout,retries)
         choices=data.get("choices") or []
         content=_text(choices[0].get("message",{}).get("content","")) if choices else ""
     if not content.strip(): raise RuntimeError("API nie zwróciło tekstowej odpowiedzi. Sprawdź model i protokół.")
