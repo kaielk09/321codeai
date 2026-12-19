@@ -649,7 +649,7 @@ class SetupScreen(ModalScreen[bool]):
 
     @on(Input.Changed, "#api-vendor-search")
     def filter_setup_vendors(self, event: Input.Changed) -> None:
-        self.query_one("#api-vendor-select", Select).set_options(search_providers(event.value, 100))
+        self.query_one("#api-vendor-select", Select).set_options(search_providers(event.value, 2000))
 
     @on(Select.Changed, "#api-vendor-select")
     def choose_setup_vendor(self, event: Select.Changed) -> None:
@@ -909,7 +909,7 @@ class MainScreen(Screen):
                             yield Button("ODŚWIEŻ MODELE ONLINE", id="manage-api-refresh-catalog")
                             yield Label("Szukaj dostawcy API")
                             yield Input(placeholder="OpenRouter, Groq, DeepSeek...", id="manage-api-vendor-search")
-                            yield Select(search_providers("", 1000), value=self.config.get("api_vendor") or Select.BLANK, prompt="Wybierz dostawcę", id="manage-api-vendor-select")
+                            yield Select(search_providers("", 2000), value=self.config.get("api_vendor") or Select.BLANK, prompt="Wybierz dostawcę", id="manage-api-vendor-select")
                             yield Label("Szukaj modelu")
                             yield Input(placeholder="Wpisz nazwę lub fragment modelu...", id="manage-api-model-search")
                             yield Select(search_models(self.config.get("api_vendor", ""), "", 1000), prompt="Wybierz model dostawcy", id="manage-api-model-select")
@@ -1145,7 +1145,7 @@ class MainScreen(Screen):
         self.query_one("#manage-api-name", Input).value = vendor.get("name", "")
         self.query_one("#manage-api-url", Input).value = vendor.get("api_base_url", "")
         self.query_one("#manage-api-provider", Input).value = protocol_for_provider(vendor)
-        options = search_models(vendor.get("slug", ""), "", 100)
+        options = search_models(vendor.get("slug", ""), "", 1000)
         model_select = self.query_one("#manage-api-model-select", Select)
         model_select.set_options(options)
         self.query_one("#manage-api-model-search", Input).value = ""
@@ -1156,7 +1156,7 @@ class MainScreen(Screen):
     @on(Input.Changed, "#manage-api-model-search")
     def filter_managed_models(self, event: Input.Changed) -> None:
         slug = str(self.query_one("#manage-api-vendor-select", Select).value or "")
-        self.query_one("#manage-api-model-select", Select).set_options(search_models(slug, event.value, 100))
+        self.query_one("#manage-api-model-select", Select).set_options(search_models(slug, event.value, 1000))
 
     @on(Select.Changed, "#manage-api-model-select")
     def choose_managed_model(self, event: Select.Changed) -> None:
