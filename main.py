@@ -23,10 +23,11 @@ from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen, Screen
 from mcp_integration import MCPError, MCPManager
 from api_client import api_chat, check_api
+from api_catalog import search_providers, get_provider, search_models, protocol_for_provider, catalog_stats
 
 from textual.widgets import (
     Button, ContentSwitcher, Input, Label, RichLog, Static, TabbedContent,
-    TabPane, TextArea
+    TabPane, TextArea, Select
 )
 
 APP_NAME = "321 Code"
@@ -36,7 +37,7 @@ CONFIG_FILE = APP_DIR / "config.json"
 MODELS_FILE = APP_DIR / "models.json"
 HISTORY_FILE = APP_DIR / "chat_history.json"
 DEFAULT_CONFIG = {
-    "source": "", "base_url": "", "model": "", "api_key": "", "api_provider": "openai-compatible",
+    "source": "", "base_url": "", "model": "", "api_key": "", "api_provider": "openai-compatible", "api_vendor": "",
     "model_path": "", "llama_server": "", "project_dir": "",
     "max_files": 20, "max_actions": 50, "require_approval": True,
     "connection_ok": False
@@ -601,6 +602,14 @@ class SetupScreen(ModalScreen[bool]):
                     yield Static("Lokalny GGUF: tylko Windows w tej wersji. Na Termux użyj zakładki API.", classes="hint")
                     yield Button("TESTUJ MODEL I POŁĄCZ", id="test-local", variant="primary", disabled=mobile_or_linux)
                 with TabPane("2 • API", id="api-tab"):
+                    provider_count, offer_count = catalog_stats()
+                    yield Static(f"Katalog: {provider_count} dostawców • {offer_count:,} ofert modeli • wyszukiwarka działa lokalnie", classes="hint")
+                    yield Label("Szukaj dostawcy API", classes="field-label")
+                    yield Input(placeholder="Wpisz np. OpenRouter, Groq, DeepSeek...", id="api-vendor-search")
+                    yield Select(search_providers("", 100), prompt="Wybierz dostawcę API", id="api-vendor-select")
+                    yield Label("Szukaj modelu dostawcy", classes="field-label")
+                    yield Input(placeholder="Wpisz fragment nazwy modelu...", id="api-model-search")
+                    yield Select([], prompt="Najpierw wybierz dostawcę", id="api-model-select")
                     yield Label("Nazwa połączenia", classes="field-label")
                     yield Input(placeholder="Moje API", id="api-name")
                     yield Label("Protokół API", classes="field-label")
@@ -623,6 +632,36 @@ class SetupScreen(ModalScreen[bool]):
                     yield Button("POBIERZ, TESTUJ I POŁĄCZ", id="test-hf", variant="primary", disabled=mobile_or_linux)
             yield Static("Status: wybierz model, z którym chcesz rozmawiać.", id="setup-status")
             yield Button("ANULUJ", id="cancel-setup", variant="default")
+
+    @on(Input.Changed, "#api-vendor-search")
+    def filter_setup_vendors(self, event: Input.Changed) -> None:
+        self.query_one("#api-vendor-select", Select).set_options(search_providers(event.value, 100))
+
+    @on(Select.Changed, "#api-vendor-select")
+    def choose_setup_vendor(self, event: Select.Changed) -> None:
+        vendor = get_provider(str(event.value or ""))
+        if not vendor:
+            return
+        self.query_one("#api-name", Input).value = vendor.get("name", "")
+        self.query_one("#api-url", Input).value = vendor.get("api_base_url", "")
+        self.query_one("#api-provider", Input).value = protocol_for_provider(vendor)
+        models = search_models(vendor.get("slug", ""), "", 100)
+        model_select = self.query_one("#api-model-select", Select)
+        model_select.set_options(models)
+        self.query_one("#api-model-search", Input).value = ""
+        if models:
+            self.query_one("#api-model", Input).value = models[0][1]
+            model_select.value = models[0][1]
+
+    @on(Input.Changed, "#api-model-search")
+    def filter_setup_models(self, event: Input.Changed) -> None:
+        slug = str(self.query_one("#api-vendor-select", Select).value or "")
+        self.query_one("#api-model-select", Select).set_options(search_models(slug, event.value, 100))
+
+    @on(Select.Changed, "#api-model-select")
+    def choose_setup_model(self, event: Select.Changed) -> None:
+        if event.value:
+            self.query_one("#api-model", Input).value = str(event.value)
 
     async def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "cancel-setup":
@@ -698,7 +737,7 @@ class SetupScreen(ModalScreen[bool]):
             answer = await asyncio.to_thread(check_api, url, model, key, provider)
             self.config.update({
                 "source": "api", "connection_name": name, "base_url": url,
-                "model": model, "api_key": key, "api_provider": provider, "model_path": "",
+                "model": model, "api_key": key, "api_provider": provider, "api_vendor": str(self.query_one("#api-vendor-select", Select).value or ""), "model_path": "",
                 "connection_ok": True
             })
             write_json(CONFIG_FILE, self.config)
@@ -849,7 +888,14 @@ class MainScreen(Screen):
                                 yield Button("Testuj aktywny model", id="check-active")
                         with Vertical(id="api-view"):
                             yield Static("POŁĄCZENIE API", classes="hero")
-                            yield Static("Obsługiwane protokoły: OpenAI-compatible, Anthropic, Gemini i Ollama. Inne usługi mogą działać przez OpenAI-compatible.", classes="hint")
+                            provider_count, offer_count = catalog_stats()
+                            yield Static(f"Katalog: {provider_count} dostawców • {offer_count:,} ofert modeli. To katalog usług i modeli, nie gwarancja dostępności każdego endpointu.", classes="hint")
+                            yield Label("Szukaj dostawcy API")
+                            yield Input(placeholder="OpenRouter, Groq, DeepSeek...", id="manage-api-vendor-search")
+                            yield Select(search_providers("", 100), value=self.config.get("api_vendor") or Select.BLANK, prompt="Wybierz dostawcę", id="manage-api-vendor-select")
+                            yield Label("Szukaj modelu")
+                            yield Input(placeholder="Wpisz nazwę lub fragment modelu...", id="manage-api-model-search")
+                            yield Select([], value=Select.BLANK, prompt="Wybierz model dostawcy", id="manage-api-model-select")
                             yield Label("Protokół API")
                             yield Input(value=self.config.get("api_provider", "openai-compatible"), id="manage-api-provider", placeholder="openai-compatible / anthropic / gemini / ollama")
                             yield Label("Nazwa połączenia")
@@ -1056,6 +1102,36 @@ class MainScreen(Screen):
 
         self.app.push_screen(screen, finish)
         return await result
+
+    @on(Input.Changed, "#manage-api-vendor-search")
+    def filter_managed_vendors(self, event: Input.Changed) -> None:
+        self.query_one("#manage-api-vendor-select", Select).set_options(search_providers(event.value, 100))
+
+    @on(Select.Changed, "#manage-api-vendor-select")
+    def choose_managed_vendor(self, event: Select.Changed) -> None:
+        vendor = get_provider(str(event.value or ""))
+        if not vendor:
+            return
+        self.query_one("#manage-api-name", Input).value = vendor.get("name", "")
+        self.query_one("#manage-api-url", Input).value = vendor.get("api_base_url", "")
+        self.query_one("#manage-api-provider", Input).value = protocol_for_provider(vendor)
+        options = search_models(vendor.get("slug", ""), "", 100)
+        model_select = self.query_one("#manage-api-model-select", Select)
+        model_select.set_options(options)
+        self.query_one("#manage-api-model-search", Input).value = ""
+        if options:
+            self.query_one("#manage-api-model", Input).value = options[0][1]
+            model_select.value = options[0][1]
+
+    @on(Input.Changed, "#manage-api-model-search")
+    def filter_managed_models(self, event: Input.Changed) -> None:
+        slug = str(self.query_one("#manage-api-vendor-select", Select).value or "")
+        self.query_one("#manage-api-model-select", Select).set_options(search_models(slug, event.value, 100))
+
+    @on(Select.Changed, "#manage-api-model-select")
+    def choose_managed_model(self, event: Select.Changed) -> None:
+        if event.value:
+            self.query_one("#manage-api-model", Input).value = str(event.value)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         self.run_worker(
@@ -1405,6 +1481,7 @@ class MainScreen(Screen):
         self.config["model"] = self.query_one("#manage-api-model", Input).value.strip()
         self.config["api_key"] = self.query_one("#manage-api-key", Input).value.strip()
         self.config["api_provider"] = self.query_one("#manage-api-provider", Input).value.strip() or "openai-compatible"
+        self.config["api_vendor"] = str(self.query_one("#manage-api-vendor-select", Select).value or "")
         self.config["source"] = "api"
         self.config["connection_ok"] = False
         write_json(CONFIG_FILE, self.config)
@@ -1424,6 +1501,7 @@ class MainScreen(Screen):
                 "source": "api",
                 "connection_name": self.query_one("#manage-api-name", Input).value.strip() or "Custom API",
                 "base_url": url.rstrip("/"), "model": model, "api_key": key, "api_provider": provider,
+                "api_vendor": str(self.query_one("#manage-api-vendor-select", Select).value or ""),
                 "connection_ok": True, "model_path": ""
             })
             write_json(CONFIG_FILE, self.config)
