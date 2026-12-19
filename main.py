@@ -1399,6 +1399,7 @@ class MainScreen(Screen):
         self.config["base_url"] = self.query_one("#manage-api-url", Input).value.strip().rstrip("/")
         self.config["model"] = self.query_one("#manage-api-model", Input).value.strip()
         self.config["api_key"] = self.query_one("#manage-api-key", Input).value.strip()
+        self.config["api_provider"] = self.query_one("#manage-api-provider", Input).value.strip() or "openai-compatible"
         self.config["source"] = "api"
         self.config["connection_ok"] = False
         write_json(CONFIG_FILE, self.config)
@@ -1408,11 +1409,12 @@ class MainScreen(Screen):
         url = self.query_one("#manage-api-url", Input).value.strip()
         model = self.query_one("#manage-api-model", Input).value.strip()
         key = self.query_one("#manage-api-key", Input).value.strip()
+        provider = self.query_one("#manage-api-provider", Input).value.strip() or "openai-compatible"
         if not url or not model:
             self.notify("Wpisz adres bazowy API i nazwę modelu.", severity="warning")
             return
         try:
-            await asyncio.to_thread(check_api, url, model, key)
+            await asyncio.to_thread(check_api, url, model, key, provider)
             self.config.update({
                 "source": "api",
                 "connection_name": self.query_one("#manage-api-name", Input).value.strip() or "Custom API",
@@ -2005,7 +2007,7 @@ class MainApp(App):
                 self.local_process = process
             else:
                 await asyncio.to_thread(
-                    check_api, self.config["base_url"], self.config["model"], self.config.get("api_key", "")
+                    check_api, self.config["base_url"], self.config["model"], self.config.get("api_key", ""), self.config.get("api_provider", "openai-compatible")
                 )
             return True
         except Exception as exc:
