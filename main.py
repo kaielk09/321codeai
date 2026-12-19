@@ -2226,6 +2226,16 @@ class MainApp(App):
         self.config = read_json(CONFIG_FILE, DEFAULT_CONFIG.copy())
         for key, value in DEFAULT_CONFIG.items():
             self.config.setdefault(key, value)
+        # The old bundled "Chipotle Pepper AI" entry was not a supported
+        # OpenAI API. Clear it immediately instead of waiting for a long timeout.
+        old_url = str(self.config.get("base_url", "")).casefold()
+        old_vendor = str(self.config.get("api_vendor", "")).casefold()
+        if old_vendor == "chipotle" or "amelia.chipotle.com" in old_url:
+            self.config.update({
+                "api_vendor": "", "base_url": "", "model": "", "api_key": "",
+                "api_provider": "openai-compatible", "connection_ok": False,
+            })
+            write_json(CONFIG_FILE, self.config)
         self.local_process = None
 
     async def on_mount(self):
