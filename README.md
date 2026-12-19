@@ -30,10 +30,12 @@ Otwórz Termux i wpisz:
 ~~~bash
 pkg update -y
 pkg install -y git
-git clone https://github.com/kaielk09/321codeai.git
+git clone --depth 1 https://github.com/kaielk09/321codeai.git
 cd 321codeai
 bash install-termux.sh
 ~~~
+
+Instalator doinstaluje pakiety Python i pip, pobierze biblioteki do prywatnego katalogu aplikacji, utworzy komendę `321` i **uruchomi aplikację automatycznie po zakończeniu instalacji**. Następnym razem wpisz `321 CODE`.
 
 Po instalacji z dowolnego katalogu:
 
