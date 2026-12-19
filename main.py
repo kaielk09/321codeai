@@ -602,7 +602,9 @@ class SetupScreen(ModalScreen[bool]):
                     yield Button("TESTUJ MODEL I POŁĄCZ", id="test-local", variant="primary", disabled=mobile_or_linux)
                 with TabPane("2 • API", id="api-tab"):
                     yield Label("Nazwa połączenia", classes="field-label")
-                    yield Input(placeholder="Moje API", id="api-name")\n                    yield Label("Protokół API", classes="field-label")\n                    yield Input(value="openai-compatible", placeholder="openai-compatible / anthropic / gemini / ollama", id="api-provider")
+                    yield Input(placeholder="Moje API", id="api-name")
+                    yield Label("Protokół API", classes="field-label")
+                    yield Input(value="openai-compatible", placeholder="openai-compatible / anthropic / gemini / ollama", id="api-provider")
                     yield Label("Adres bazowy API (np. https://.../v1)", classes="field-label")
                     yield Input(placeholder="https://api.example.com/v1", id="api-url")
                     yield Label("Nazwa modelu", classes="field-label")
@@ -692,7 +694,8 @@ class SetupScreen(ModalScreen[bool]):
             return
         self.status("Testuję API (limit 90 s)…")
         try:
-            provider = self.query_one("#api-provider", Input).value.strip() or "openai-compatible"\n            answer = await asyncio.to_thread(check_api, url, model, key, provider)
+            provider = self.query_one("#api-provider", Input).value.strip() or "openai-compatible"
+            answer = await asyncio.to_thread(check_api, url, model, key, provider)
             self.config.update({
                 "source": "api", "connection_name": name, "base_url": url,
                 "model": model, "api_key": key, "api_provider": provider, "model_path": "",
@@ -846,7 +849,9 @@ class MainScreen(Screen):
                                 yield Button("Testuj aktywny model", id="check-active")
                         with Vertical(id="api-view"):
                             yield Static("POŁĄCZENIE API", classes="hero")
-                            yield Static("Obsługiwane protokoły: OpenAI-compatible, Anthropic, Gemini i Ollama. Inne usługi mogą działać przez OpenAI-compatible.", classes="hint")\n                            yield Label("Protokół API")\n                            yield Input(value=self.config.get("api_provider", "openai-compatible"), id="manage-api-provider", placeholder="openai-compatible / anthropic / gemini / ollama")
+                            yield Static("Obsługiwane protokoły: OpenAI-compatible, Anthropic, Gemini i Ollama. Inne usługi mogą działać przez OpenAI-compatible.", classes="hint")
+                            yield Label("Protokół API")
+                            yield Input(value=self.config.get("api_provider", "openai-compatible"), id="manage-api-provider", placeholder="openai-compatible / anthropic / gemini / ollama")
                             yield Label("Nazwa połączenia")
                             yield Input(value=self.config.get("connection_name", "Custom API"), id="manage-api-name")
                             yield Label("Adres bazowy (Base URL)")
