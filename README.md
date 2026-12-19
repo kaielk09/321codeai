@@ -49,7 +49,7 @@ Odinstalowanie:
 321 uninstall
 ~~~
 
-Instalator kopiuje aplikację do katalogu ~/.local/share/321code, przygotowuje środowisko Python i dodaje komendę 321 do katalogu $PREFIX/bin. Program startuje dopiero po wpisaniu 321 code.
+Instalator kopiuje aplikację do katalogu ~/.local/share/321code, instaluje biblioteki i dodaje komendę 321 do katalogu $PREFIX/bin. Po instalacji uruchamia aplikację automatycznie.
 
 ## Polecenia
 
