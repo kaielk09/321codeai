@@ -2223,6 +2223,71 @@ class MainApp(App):
     #history-log { border: round #9b83d5; }
     #model-list { border: round #d4a64d; }
     #agent-log { border: round #d49a53; }
+
+    /* 321 Code AI — unified premium purple / graphite finish. */
+    Screen { background: #080711; color: #eee9fa; }
+    #shell { background: #080711; padding: 0 1; }
+    #brandbar { height: 3; margin: 0 0 1 0; padding: 0 2; background: #171126; border: round #7650b8; }
+    #brandbar Static:first-child { color: #f5efff; text-style: bold; }
+    #connection-status { color: #c9f8e9; background: #142a25; border: round #3b9c7d; padding: 0 2; }
+    #sidebar { width: 21; min-width: 19; padding: 1; background: #100d19; border: round #49336b; }
+    .side-label { color: #c4a0ff; text-style: bold; padding: 1 1 0 1; }
+    Button.nav-button { height: 3; margin: 0 0 1 0; padding: 0 2; background: #100d19; color: #d7cce9; border: round #302443; }
+    Button.nav-button:hover { background: #261b38; border: round #9368d5; }
+    Button.nav-button.active { background: #39245a; color: #ffffff; border: round #a57be8; border-left: tall #c19aff; }
+    #side-footer { color: #8876a4; border-top: solid #49336b; }
+    #content-area { padding-left: 1; }
+    ContentSwitcher { background: #080711; }
+    ContentSwitcher > Vertical { background: #100d19; border: round #49336b; padding: 1 2; }
+    .hero { height: 3; color: #f6f0ff; border-bottom: solid #8961c8; padding: 1 1; margin-bottom: 1; text-style: bold; }
+    .subhero { color: #c2addf; padding: 0 1 1 1; }
+    .hint { color: #a99bbd; padding: 1; }
+    #chat-model { color: #a9dff0; }
+    #chat-log { color: #f0eafa; background: #090712; border: round #5d4780; padding: 1 2; scrollbar-color: #9368d5; }
+    #chat-actions { height: 4; align: left middle; }
+    #chat-actions Button { min-width: 8; padding: 0 1; margin-right: 1; }
+    #chat-input-row { height: 4; align: left middle; }
+    #chat-input { width: 1fr; min-width: 8; height: 3; color: #f5efff; background: #171126; border: round #7453a7; }
+    #chat-input:focus { background: #211735; border: round #c09aff; }
+    #send-chat { width: 13; min-width: 10; height: 3; margin-left: 1; color: #ffffff; background: #6841a4; border: round #b18be9; }
+    #send-chat:hover { background: #8056c4; }
+    Input { color: #f4effb; background: #171126; border: round #51416c; padding: 0 1; }
+    Input:focus { background: #211735; border: round #b18be9; }
+    TextArea { color: #f4effb; background: #090712; border: round #51416c; padding: 1; }
+    TextArea:focus { border: round #b18be9; }
+    Button { color: #f0eafa; background: #211831; border: round #51416c; text-style: bold; }
+    Button:hover { color: #ffffff; background: #392653; border: round #b18be9; }
+    Button.-primary { color: #ffffff; background: #6841a4; border: round #b18be9; }
+    Button.-primary:hover { background: #8056c4; }
+    Button:disabled { color: #71677f; background: #171321; border: round #332a40; }
+    RichLog { color: #eee8f8; background: #090712; border: round #51416c; padding: 1 2; }
+    Label { color: #c7a8f3; text-style: bold; }
+    Static { color: #e7dff1; }
+    ScrollBar { background: #171126; color: #9368d5; }
+    TabbedContent { background: #100d19; border: round #654a8c; }
+    Tab { background: #1b1428; color: #d5c8e8; }
+    Tab:hover { background: #34234c; color: #ffffff; }
+    Tab.-active { background: #6841a4; color: #ffffff; text-style: bold; }
+    TabPane { background: #100d19; padding: 1 2; }
+    #setup-card { background: #100d19; border: round #9368d5; padding: 1 2; }
+    #setup-title { color: #f5efff; }
+    #setup-subtitle { color: #bca9d4; }
+    .field-label { color: #c7a8f3; }
+    #setup-status { color: #c9f8e9; border-top: solid #3b9c7d; }
+    ConfirmScreen { background: #080711ee; }
+    #confirm-box { background: #171126; border: round #9368d5; }
+    #project-files { border: round #3b9c7d; }
+    #terminal-output { border: round #4f9bc1; }
+    #history-log { border: round #9368d5; }
+    #model-list { border: round #c59b55; }
+    #agent-log { border: round #c18b53; }
+    #attachment-list { color: #f1d59d; background: #282116; border: round #a98749; }
+    #api-setup-scroll, #api-manage-scroll { width: 100%; }
+    #mobile-nav { width: 16; min-width: 13; height: 3; display: none; }
+    #setup-card.mobile-setup { width: 100%; max-width: 100%; height: 100%; padding: 0 1; }
+    #setup-card.mobile-setup TabPane { padding: 0 1; }
+    #setup-card.mobile-setup Input, #setup-card.mobile-setup Select, #setup-card.mobile-setup Button { width: 100%; }
+    #setup-card.mobile-setup #api-setup-scroll { height: 1fr; }
     """
 
     def __init__(self):
@@ -2283,6 +2348,8 @@ def main():
     parser.add_argument("--version", action="version", version="321 Code 1.0.0")
     parser.add_argument("--reset-setup", action="store_true", help="ponownie otwórz konfigurator AI")
     parser.add_argument("--doctor", action="store_true", help="wyświetl informacje o komputerze i instalacji")
+    parser.add_argument("--plain", action="store_true", help="uruchom prosty tryb tekstowy, zalecany na Androidzie")
+    parser.add_argument("--tui", action="store_true", help="wymuś interfejs Textual również w Termux")
     args = parser.parse_args()
     if args.command and args.command.upper() != "CODE":
         parser.error("jedyną komendą jest CODE; uruchom: 321 CODE")
@@ -2299,6 +2366,10 @@ def main():
         print("Interfejs: Textual • " + ("Windows CMD" if os.name == "nt" else "Linux / Termux"))
         print("Silnik lokalny: llama.cpp Windows x64 CPU" if os.name == "nt" else "Silnik lokalny GGUF: niedostępny w tej wersji; użyj API")
         print("Obsługa CUDA/GPU w lokalnym silniku: jeszcze niedostępna")
+        return
+    if args.plain or (os.getenv("TERMUX_VERSION") and not args.tui):
+        from termux_mode import run_plain_mode
+        run_plain_mode()
         return
     MainApp().run()
 
