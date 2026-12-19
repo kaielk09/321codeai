@@ -113,14 +113,15 @@ Katalogi mogą zawierać modele archiwalne, preview albo wymagające osobnego do
 
 ### Darmowe modele bez własnego klucza API
 
-Dostawcy oznaczeni 🆓 są sortowani na samej górze listy:
+Dostawcy oznaczeni **FREE** są na początku listy. Katalog jest odświeżany online, a dostawca pojawia się tylko wtedy, gdy ma co najmniej jeden model do wyboru.
 
-1. **AI Horde** — bezpłatna, społecznościowa pula modeli; aplikacja używa anonimowego dostępu bez konta i własnego klucza. Lista modeli jest pobierana z aktywnych modeli online. Żądania mogą długo czekać, bo obsługują je komputery wolontariuszy; anonimowe żądania mają najniższy priorytet.
-2. **GrexLabs** — modele z identyfikatorem `:free` i `auto:free`; adres `https://www.grexlabs.in/api/v1`.
-3. **Kilo AI Gateway** — anonimowy dostęp do modeli oznaczonych `:free`; adres `https://ai-gateway.kilo.ai/api/v1`. Lista jest pobierana z publicznego katalogu Kilo.
+1. **BlockRun • FREE** — aktualna lista modeli z `billing_mode=free`, bez klucza i portfela. Katalog obejmuje m.in. modele NVIDIA Nemotron i Poolside; limit bezpłatnych żądań wynosi 10/min i 100/h na adres IP.
+2. **GrexLabs • FREE** — ponad 20 modeli oznaczonych `:free` oraz `auto:free`; bez klucza API. Base URL: `https://www.grexlabs.in/api/v1`.
+3. **Kilo AI Gateway • FREE** — dynamiczna lista modeli z końcówką `:free`; anonimowe żądania mają limit na adres IP. Base URL: `https://ai-gateway.kilo.ai/api/v1`.
+4. **AI Horde • FREE** — wyświetla się tylko wtedy, gdy publiczny katalog zwróci aktywne modele społecznościowe. Odpowiedzi mogą czekać w kolejce; anonimowe żądania mają najniższy priorytet.
 
-AI Horde korzysta z publicznego trybu anonimowego (identyfikator techniczny `0000000000`), a nie z prywatnego klucza użytkownika. Darmowe limity mogą być współdzielone, a dostępność modeli zależy od aktywnych wolontariuszy. GrexLabs i Kilo zmieniają swoje listy modeli, dlatego należy je odświeżać.
-LLM7.io pozostaje na zwykłej liście dostawców, ale nie jest oznaczany jako API bez klucza — wymaga tokenu API.
+Nie dodajemy do tej sekcji usług wymagających płatności, portfela lub własnego klucza. Jeśli usługa nie udostępnia modelu albo jej katalog jest pusty, aplikacja ją ukrywa zamiast pokazywać niedziałającą pozycję. Przycisk **ODŚWIEŻ MODELE ONLINE** pobiera aktualne listy.
+
 
 Po wybraniu dostawcy aplikacja uzupełnia nazwę połączenia, Base URL, protokół i pierwszą dostępną nazwę modelu. Nieobsługiwany, stary wpis Chipotle Pepper AI został usunięty, ponieważ jego adres nie był zgodny ze standardowym API OpenAI. Lista modeli oraz pole **Model ID** są osobne: możesz wybrać model z listy albo wpisać/zmienić jego identyfikator ręcznie. Pole **Nazwa połączenia** również można edytować. Ekrany konfiguracji API mają przewijanie, aby wszystkie pola i przycisk testu były dostępne na małym ekranie Termuxa.
 
@@ -129,8 +130,3 @@ Przycisk **TESTUJ API I POŁĄCZ** wykonuje prawdziwe krótkie zapytanie do wybr
 Przycisk **ODŚWIEŻ MODELE ONLINE** aktualizuje dostępne listy. Gdy jeden katalog jest niedostępny, pozostałe dostawcy nadal mogą zostać odświeżeni. Jeśli endpoint z modelami nie odpowiada, pozostaje krótka lista zapasowa; nie jest ona gwarancją dostępności.
 
 **Ważne:** to są zewnętrzne usługi, nie modele uruchomione lokalnie. Mogą mieć limity, kolejki, przerwy i zmieniać katalog. Przy trybie anonimowym adres IP może być objęty wspólnym limitem. Nie wysyłaj haseł, tokenów, danych prywatnych ani poufnego kodu. W szczególności Kilo informuje, że Auto Free może kierować zapytania do dostawców zapisujących prompty i odpowiedzi.
-
-
-## Dostawcy FREE
-
-Lista modeli jest pobierana na żywo. BlockRun, GrexLabs i Kilo udostępniają bezpłatne modele bez klucza API; AI Horde jest pokazywany tylko wtedy, gdy są aktywne modele. Aplikacja ukrywa dostawców z pustą listą modeli.
