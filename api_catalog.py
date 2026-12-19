@@ -31,8 +31,6 @@ GREXLABS_FREE_PROVIDER = {
 }
 GREXLABS_FREE_FALLBACK_MODELS = [
     "auto:free",
-    "deepseek/deepseek-v4:free",
-    "nvidia/nemotron-3.5-super-vl:free",
 ]
 KILO_FREE_PROVIDER = {
     "id": "kilo-free", "slug": "kilo-free",
@@ -41,7 +39,7 @@ KILO_FREE_PROVIDER = {
     "website": "https://kilo.ai/docs/gateway/models-and-providers",
     "api_base_url": KILO_BASE_URL,
     "openai_compatible": True, "key_required": False,
-    "notes": "Kilo Auto Free i modele oznaczone :free; limity anonimowe zależą od IP.",
+    "notes": "Wyłącznie modele z końcówką :free. Anonimowy dostęp ma limity na adres IP.",
 }
 KILO_FREE_FALLBACK_MODELS = [
     "minimax/minimax-m2.1:free",
@@ -49,7 +47,7 @@ KILO_FREE_FALLBACK_MODELS = [
 ]
 
 
-def _read_json_url(url: str, timeout: int = 35) -> dict:
+def _read_json_url(url: str, timeout: int = 12) -> dict:
     request = urllib.request.Request(
         url,
         headers={"User-Agent": "321-Code-AI/1.0", "Accept": "application/json"},
@@ -195,7 +193,8 @@ def load_catalog() -> dict:
 
     providers = {
         str(p.get("slug", "")).casefold(): p
-        for p in data.get("providers", []) if isinstance(p, dict)
+        for p in data.get("providers", [])
+        if isinstance(p, dict) and str(p.get("slug", "")).casefold() not in {"chipotle", "llm7-free"}
     }
     model_map = {
         str(k).casefold(): list(v)
@@ -210,13 +209,15 @@ def load_catalog() -> dict:
         if not isinstance(item, dict):
             continue
         slug = str(item.get("slug", "")).casefold()
-        if not slug:
+        if not slug or slug in {"chipotle", "llm7-free"}:
             continue
         if slug in providers:
             providers[slug].update({k: v for k, v in item.items() if v not in ("", None, [])})
         else:
             providers[slug] = item
     for slug, values in (live.get("models_by_provider", {}) if isinstance(live, dict) else {}).items():
+        if str(slug).casefold() in {"chipotle", "llm7-free"}:
+            continue
         existing = model_map.setdefault(str(slug).casefold(), [])
         seen = {str(x).casefold() for x in existing}
         existing.extend(x for x in values if str(x).casefold() not in seen)
