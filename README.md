@@ -98,3 +98,14 @@ Agent przygotowuje propozycje zmian i wymaga zatwierdzenia. Nie uruchamia wygene
 Konfigurator API zawiera lokalny, przeszukiwalny katalog z 750 wpisami dostawców oraz 10 488 ofertami modeli przypisanymi do dostawców. Wybierz dostawcę, następnie model, a aplikacja uzupełni znany adres bazowy i protokół, jeśli są dostępne w katalogu. Możesz nadal ręcznie zmienić adres, model i protokół albo użyć własnego API.
 
 Katalog pochodzi z [All AI Provider List](https://github.com/foisalislambd/all-ai-provider-list) i jest migawką danych zewnętrznych. Nie oznacza to 10 000 różnych dostawców ani gwarancji, że każdy endpoint działa lub że konto ma do niego dostęp. Zawsze przetestuj połączenie i sprawdź oficjalną dokumentację dostawcy.
+
+
+### Odświeżanie listy modeli online
+
+W konfiguracji API oraz w ustawieniach połączenia znajduje się przycisk **ODŚWIEŻ MODELE ONLINE**. Pobiera aktualny katalog dostawców i modeli z Models.dev oraz publiczną listę identyfikatorów modeli OpenRouter. Dane są zapisywane lokalnie w katalogu użytkownika, więc po odświeżeniu pozostają dostępne również przy kolejnym uruchomieniu. Do samego odświeżenia nie trzeba wpisywać klucza API; do używania płatnych lub prywatnych modeli nadal wymagany jest klucz i dostęp u danego dostawcy.
+
+Źródła:
+- [Models.dev API](https://models.dev/) — katalog modeli i dostawców.
+- [OpenRouter Models API](https://openrouter.ai/api/v1/models) — bieżące identyfikatory modeli dostępnych przez OpenRouter.
+
+Katalogi mogą zawierać modele archiwalne, preview albo wymagające osobnego dostępu. Dlatego aplikacja nie obiecuje, że każdy wpis zadziała na każdym koncie; po wyborze modelu należy użyć testu połączenia.
