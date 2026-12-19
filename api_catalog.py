@@ -1,26 +1,164 @@
 """Searchable provider/model directory for 321 Code AI.
 
-The bundled catalog contains third-party directory metadata. Provider entries are
-not endorsements; endpoints and model availability must be verified by testing.
+The bundled catalog is supplemented by optional live catalogs. Entries are
+third-party metadata, not guarantees that an endpoint or model is available.
 """
 from __future__ import annotations
 
 import json
+import urllib.parse
+import urllib.request
 from functools import lru_cache
 from pathlib import Path
 
 CATALOG_FILE = Path(__file__).with_name("api_catalog.json")
+LIVE_CATALOG_FILE = Path.home() / ".321code" / "api_catalog_live.json"
+MODELS_DEV_URL = "https://models.dev/api.json?type=all"
+OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
+
+
+def _read_json_url(url: str, timeout: int = 35) -> dict:
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": "321-Code-AI/1.0", "Accept": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        payload = response.read(30 * 1024 * 1024)
+    data = json.loads(payload.decode("utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("Katalog zwrócił nieprawidłowy format JSON.")
+    return data
+
+
+def _provider_models(provider_data: dict) -> list[str]:
+    models = provider_data.get("models", {})
+    if isinstance(models, dict):
+        rows = []
+        for key, value in models.items():
+            if isinstance(value, dict):
+                model_id = value.get("id") or key
+                api = value.get("api", {})
+                # Include language/chat models; skip clearly non-chat-only entries.
+                if isinstance(api, dict) and api and not any(
+                    name in api for name in ("chat-completions", "messages", "responses")
+                ):
+                    continue
+                rows.append(str(model_id))
+            elif isinstance(value, str):
+                rows.append(str(value))
+        return sorted(set(rows), key=str.casefold)
+    if isinstance(models, list):
+        rows = []
+        for item in models:
+            if isinstance(item, str):
+                rows.append(item)
+            elif isinstance(item, dict) and item.get("id"):
+                rows.append(str(item["id"]))
+        return sorted(set(rows), key=str.casefold)
+    return []
+
+
+def refresh_live_catalog() -> tuple[int, int]:
+    """Download latest provider/model metadata and OpenRouter's public model list."""
+    remote = _read_json_url(MODELS_DEV_URL)
+    provider_map = remote.get("providers", remote)
+    if not isinstance(provider_map, dict):
+        raise ValueError("Nie rozpoznano listy dostawców w models.dev.")
+
+    providers = []
+    models_by_provider = {}
+    for slug, item in provider_map.items():
+        if not isinstance(item, dict):
+            continue
+        models = _provider_models(item)
+        if models:
+            models_by_provider[str(slug).casefold()] = models
+        env = item.get("env", [])
+        if isinstance(env, list):
+            env = ", ".join(str(x) for x in env)
+        providers.append({
+            "id": str(slug),
+            "slug": str(slug),
+            "name": str(item.get("name") or slug),
+            "category": "AI model provider",
+            "website": str(item.get("doc") or item.get("url") or ""),
+            "api_base_url": str(item.get("baseURL") or item.get("base_url") or item.get("api_base_url") or ""),
+            "env_variable": str(env or ""),
+            "openai_compatible": bool(item.get("npm") and "openai" in str(item.get("npm")).casefold()),
+        })
+
+    # OpenRouter exposes its current model IDs publicly; this is a useful live
+    # list even when the provider catalog's model shard is unavailable.
+    try:
+        openrouter = _read_json_url(OPENROUTER_MODELS_URL)
+        rows = openrouter.get("data", [])
+        ids = sorted({
+            str(row.get("id")) for row in rows
+            if isinstance(row, dict) and row.get("id")
+        })
+        if ids:
+            models_by_provider["openrouter"] = ids
+    except Exception:
+        # Keep the models.dev snapshot if OpenRouter is temporarily unreachable.
+        pass
+
+    LIVE_CATALOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    LIVE_CATALOG_FILE.write_text(
+        json.dumps({
+            "providers": providers,
+            "models_by_provider": models_by_provider,
+            "refreshed_at": __import__("datetime").datetime.now().astimezone().isoformat(),
+            "source": [MODELS_DEV_URL, OPENROUTER_MODELS_URL],
+        }, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    load_catalog.cache_clear()
+    return len(providers), sum(len(v) for v in models_by_provider.values())
 
 
 @lru_cache(maxsize=1)
 def load_catalog() -> dict:
     try:
         data = json.loads(CATALOG_FILE.read_text(encoding="utf-8"))
-        if isinstance(data, dict) and isinstance(data.get("providers"), list):
-            return data
+        if not isinstance(data, dict) or not isinstance(data.get("providers"), list):
+            data = {"providers": [], "models_by_provider": {}, "counts": {}}
     except (OSError, json.JSONDecodeError):
-        pass
-    return {"providers": [], "models_by_provider": {}, "counts": {}}
+        data = {"providers": [], "models_by_provider": {}, "counts": {}}
+
+    providers = {str(p.get("slug", "")).casefold(): p for p in data.get("providers", []) if isinstance(p, dict)}
+    model_map = {
+        str(k).casefold(): list(v)
+        for k, v in data.get("models_by_provider", {}).items()
+        if isinstance(v, list)
+    }
+
+    try:
+        live = json.loads(LIVE_CATALOG_FILE.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        live = {}
+    for item in live.get("providers", []) if isinstance(live, dict) else []:
+        if not isinstance(item, dict):
+            continue
+        slug = str(item.get("slug", "")).casefold()
+        if not slug:
+            continue
+        if slug in providers:
+            providers[slug].update({k: v for k, v in item.items() if v not in ("", None, [])})
+        else:
+            providers[slug] = item
+    for slug, values in (live.get("models_by_provider", {}) if isinstance(live, dict) else {}).items():
+        existing = model_map.setdefault(str(slug).casefold(), [])
+        seen = {str(x).casefold() for x in existing}
+        existing.extend(x for x in values if str(x).casefold() not in seen)
+
+    data["providers"] = list(providers.values())
+    data["models_by_provider"] = model_map
+    data["counts"] = {
+        "providers": len(providers),
+        "provider_model_offers": sum(len(v) for v in model_map.values()),
+    }
+    data["refreshed_at"] = live.get("refreshed_at") if isinstance(live, dict) else None
+    return data
 
 
 def all_providers() -> list[dict]:
@@ -65,12 +203,9 @@ def search_models(provider_slug: str, query: str = "", limit: int = 100) -> list
 
 
 def catalog_stats() -> tuple[int, int]:
-    counts = load_catalog().get("counts", {})
-    return (
-        int(counts.get("providers", len(all_providers()))),
-        int(counts.get("provider_model_offers", sum(
-            len(v) for v in load_catalog().get("models_by_provider", {}).values()
-        ))),
+    data = load_catalog()
+    return len(data.get("providers", [])), sum(
+        len(v) for v in data.get("models_by_provider", {}).values()
     )
 
 
