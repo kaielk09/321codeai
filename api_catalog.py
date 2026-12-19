@@ -289,8 +289,13 @@ def _supports_chat_completions(item: dict) -> bool:
 def search_providers(query: str = "", limit: int = 100) -> list[tuple[str, str]]:
     q = str(query or "").strip().casefold()
     rows = []
+    catalog_models = load_catalog().get("models_by_provider", {})
     for item in all_providers():
-        if str(item.get("slug", "")).casefold() == "chipotle" or not _supports_chat_completions(item):
+        slug = str(item.get("slug", "")).casefold()
+        if slug == "chipotle" or not _supports_chat_completions(item):
+            continue
+        # Do not show a provider if the picker cannot offer any model for it.
+        if not catalog_models.get(slug) and not item.get("popular_models"):
             continue
         notes = str(item.get("notes", "")).casefold()
         if "reverse-engineered sockjs" in notes or "amelia.chipotle.com" in str(item.get("api_base_url", "")).casefold():
@@ -310,7 +315,15 @@ def search_providers(query: str = "", limit: int = 100) -> list[tuple[str, str]]
 
 def search_models(provider_slug: str, query: str = "", limit: int = 100) -> list[tuple[str, str]]:
     key = str(provider_slug or "").strip().casefold()
-    models = load_catalog().get("models_by_provider", {}).get(key, [])
+    catalog = load_catalog()
+    models = catalog.get("models_by_provider", {}).get(key, [])
+    if not models:
+        provider = next(
+            (item for item in catalog.get("providers", [])
+             if str(item.get("slug", "")).casefold() == key),
+            None,
+        )
+        models = provider.get("popular_models", []) if isinstance(provider, dict) else []
     q = str(query or "").strip().casefold()
     matches = [str(model) for model in models if not q or q in str(model).casefold()]
     return [(model, model) for model in matches[:max(1, int(limit))]]
