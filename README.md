@@ -116,10 +116,10 @@ Katalogi mogą zawierać modele archiwalne, preview albo wymagające osobnego do
 W katalogu są trzy osobne pozycje oznaczone 🆓:
 
 1. **GrexLabs** — modele z identyfikatorem `:free` i `auto:free`; automatycznie ustawiany adres `https://api.grexlabs.in/v1`.
-2. **Kilo AI Gateway** — oficjalny tryb anonimowy dla `kilo-auto/free` oraz modeli oznaczonych `:free`; adres `https://ai-gateway.kilo.ai/api/v1`. Katalog modeli jest pobierany z publicznego endpointu Kilo.
+2. **Kilo AI Gateway** — oficjalny tryb anonimowy dla modeli oznaczonych `:free`; adres `https://ai-gateway.kilo.ai/api/v1`. Lista jest pobierana z publicznego katalogu Kilo.
 3. **LLM7.io** — anonimowy zestaw modeli Turbo. Aplikacja używa technicznego tekstu `unused` jako placeholdera nagłówka, a nie prawdziwego klucza użytkownika. Dostępność anonimowa może się zmieniać, dlatego traktuj ten wpis jako eksperymentalny.
 
-Po wybraniu dostawcy aplikacja uzupełnia Base URL, protokół i pierwszą dostępną nazwę modelu. Lista modeli oraz pole **Model ID** są osobne: możesz wybrać model z listy albo wpisać/zmienić jego identyfikator ręcznie. Pole **Nazwa połączenia** również można edytować. Ekrany konfiguracji API mają przewijanie, aby wszystkie pola i przycisk testu były dostępne na małym ekranie Termuxa.
+Po wybraniu dostawcy aplikacja uzupełnia nazwę połączenia, Base URL, protokół i pierwszą dostępną nazwę modelu. Nieobsługiwany, stary wpis Chipotle Pepper AI został usunięty, ponieważ jego adres nie był zgodny ze standardowym API OpenAI. Lista modeli oraz pole **Model ID** są osobne: możesz wybrać model z listy albo wpisać/zmienić jego identyfikator ręcznie. Pole **Nazwa połączenia** również można edytować. Ekrany konfiguracji API mają przewijanie, aby wszystkie pola i przycisk testu były dostępne na małym ekranie Termuxa.
 
 Przycisk **TESTUJ API I POŁĄCZ** wykonuje prawdziwe krótkie zapytanie do wybranego modelu. Po błędzie aplikacja pokazuje szczegóły odpowiedzi HTTP lub problemu z połączeniem; ponawia wybrane błędy przejściowe, np. 429 i 5xx. Sam wybór modelu nie oznacza jeszcze, że usługa działa — trzeba przejść test.
 
