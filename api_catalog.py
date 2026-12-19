@@ -227,10 +227,19 @@ def load_catalog() -> dict:
         ("grexlabs-free", GREXLABS_FREE_PROVIDER, GREXLABS_FREE_FALLBACK_MODELS),
         ("kilo-free", KILO_FREE_PROVIDER, KILO_FREE_FALLBACK_MODELS),
     ):
-        providers.setdefault(slug, dict(provider))
-        fallback = model_map.setdefault(slug, [])
-        seen = {str(x).casefold() for x in fallback}
-        fallback.extend(model for model in fallbacks if model.casefold() not in seen)
+        # Curated provider URLs must override stale values from old local caches.
+        providers[slug] = dict(provider)
+        cached_models = model_map.get(slug, [])
+        if slug == "kilo-free":
+            cached_models = [m for m in cached_models if str(m).endswith(":free")]
+        elif slug == "grexlabs-free":
+            cached_models = [
+                m for m in cached_models
+                if str(m) == "auto:free" or str(m).endswith(":free")
+            ]
+        if not cached_models:
+            cached_models = list(fallbacks)
+        model_map[slug] = cached_models
 
     data["providers"] = list(providers.values())
     data["models_by_provider"] = model_map
