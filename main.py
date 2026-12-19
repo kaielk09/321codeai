@@ -1135,7 +1135,7 @@ class MainScreen(Screen):
 
     @on(Input.Changed, "#manage-api-vendor-search")
     def filter_managed_vendors(self, event: Input.Changed) -> None:
-        self.query_one("#manage-api-vendor-select", Select).set_options(search_providers(event.value, 100))
+        self.query_one("#manage-api-vendor-select", Select).set_options(search_providers(event.value, 2000))
 
     @on(Select.Changed, "#manage-api-vendor-select")
     def choose_managed_vendor(self, event: Select.Changed) -> None:
