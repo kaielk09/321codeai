@@ -601,9 +601,9 @@ class SetupScreen(ModalScreen[bool]):
             return ""
 
     def compose(self) -> ComposeResult:
+        mobile_or_linux = os.name != "nt"
         with Vertical(id="setup-card", classes="mobile-setup" if mobile_or_linux else ""):
             yield Static("⚙️ KONFIGURACJA MODELU", id="setup-title")
-            mobile_or_linux = os.name != "nt"
             yield Static("Na Termux/Linux skonfiguruj API. Lokalny silnik GGUF jest obecnie dostępny tylko na Windows.", id="setup-subtitle")
             yield Button("321 CODE AI • BETA — NIEDOSTĘPNE", id="beta-321-ai", disabled=True)
             yield Static("Model będzie objęty limitami tokenów. Obecnie nie można go wybrać — funkcja jest w fazie beta.", classes="hint")
