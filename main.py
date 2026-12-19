@@ -789,7 +789,7 @@ class SetupScreen(ModalScreen[bool]):
         if not url or not model:
             self.status("Podaj Base URL oraz nazwę modelu.")
             return
-        self.status(f"Testuję połączenie: {name} • model {model} (maks. 90 s)…")
+        self.status(f"Testuję połączenie: {name} • model {model} (maks. 40 s)…")
         try:
             provider = self.query_one("#api-provider", Input).value.strip() or "openai-compatible"
             test_button = self.query_one("#test-api", Button)
@@ -984,7 +984,7 @@ class MainScreen(Screen):
                                 yield Label("Klucz API")
                                 yield Input(value=self.config.get("api_key", ""), password=True, id="manage-api-key", placeholder="Dla modeli FREE nie jest wymagany")
                                 with Horizontal():
-                                    yield Button("Test połączenia (90 s)", id="manage-api-test", variant="primary")
+                                    yield Button("TESTUJ I POŁĄCZ", id="manage-api-test", variant="primary")
                                     yield Button("Zapisz API", id="manage-api-save")
                                 yield Static("Wybierz model z listy lub wpisz jego dokładny ID. Pola nazwy, adresu i modelu można edytować. Test wykonuje prawdziwe zapytanie do dostawcy.", classes="hint")
 
@@ -1656,7 +1656,7 @@ class MainScreen(Screen):
             if self.is_mounted:
                 test_button = self.query_one("#manage-api-test", Button)
                 test_button.disabled = False
-                test_button.label = "Test połączenia (90 s)"
+                test_button.label = "TESTUJ I POŁĄCZ"
 
     async def check_active(self):
         try:
