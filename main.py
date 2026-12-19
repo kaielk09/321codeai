@@ -699,8 +699,12 @@ class SetupScreen(ModalScreen[bool]):
 
     @on(Select.Changed, "#api-model-select")
     def choose_setup_model(self, event: Select.Changed) -> None:
-        if event.value:
-            self.query_one("#api-model", Input).value = str(event.value)
+        selected = self.query_one("#api-model-select", Select).value or event.value
+        if selected:
+            self.query_one("#api-model", Input).value = str(selected)
+            self.query_one("#api-selection-status", Static).update(
+                "Wstawiono Model ID: " + str(selected) + " • możesz je edytować."
+            )
 
     async def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "cancel-setup":
@@ -1217,8 +1221,12 @@ class MainScreen(Screen):
 
     @on(Select.Changed, "#manage-api-model-select")
     def choose_managed_model(self, event: Select.Changed) -> None:
-        if event.value:
-            self.query_one("#manage-api-model", Input).value = str(event.value)
+        selected = self.query_one("#manage-api-model-select", Select).value or event.value
+        if selected:
+            self.query_one("#manage-api-model", Input).value = str(selected)
+            self.query_one("#manage-api-selection-status", Static).update(
+                "Wstawiono Model ID: " + str(selected) + " • możesz je edytować."
+            )
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         self.run_worker(
