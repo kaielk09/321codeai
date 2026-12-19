@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
@@ -18,7 +19,7 @@ GREXLABS_MODELS_URL = "https://www.grexlabs.in/api/v1/models"
 GREXLABS_BASE_URL = "https://www.grexlabs.in/api/v1"
 KILO_MODELS_URL = "https://ai-gateway.kilo.ai/api/v1/models"
 KILO_BASE_URL = "https://ai-gateway.kilo.ai/api/v1"
-BLOCKRUN_MODELS_URL = "https://blockrun.ai/api/v1/models"
+BLOCKRUN_MODELS_URL = "https://api.blockrun.ai/v1/models"
 BLOCKRUN_BASE_URL = "https://blockrun.ai/api/v1"
 AI_HORDE_MODELS_URL = "https://oai.aihorde.net/v1/models"
 AI_HORDE_BASE_URL = "https://oai.aihorde.net/v1"
@@ -109,14 +110,31 @@ def _provider_models(provider_data: dict) -> list[str]:
 
 
 def refresh_live_catalog() -> tuple[int, int]:
-    """Refresh provider/model lists, including live no-key GrexLabs free models."""
-    try:
-        remote = _read_json_url(MODELS_DEV_URL)
-        provider_map = remote.get("providers", remote)
-        if not isinstance(provider_map, dict):
-            provider_map = {}
-    except Exception:
-        # A failure of the general catalogue must not block keyless gateways.
+    """Refresh provider/model lists concurrently so one slow host cannot stall startup."""
+    urls = {
+        "models_dev": MODELS_DEV_URL,
+        "openrouter": OPENROUTER_MODELS_URL,
+        "grexlabs": GREXLABS_MODELS_URL,
+        "kilo": KILO_MODELS_URL,
+        "blockrun": BLOCKRUN_MODELS_URL,
+        "horde": AI_HORDE_MODELS_URL,
+    }
+
+    def fetch_one(url: str):
+        try:
+            return _read_json_url(url, timeout=7)
+        except Exception:
+            return {}
+
+    # All public catalogues are fetched at once. Each endpoint has a short
+    # timeout; an unavailable provider does not hold up the remaining lists.
+    with ThreadPoolExecutor(max_workers=len(urls)) as pool:
+        futures = {name: pool.submit(fetch_one, url) for name, url in urls.items()}
+        payloads = {name: future.result() for name, future in futures.items()}
+
+    remote = payloads["models_dev"]
+    provider_map = remote.get("providers", remote) if isinstance(remote, dict) else {}
+    if not isinstance(provider_map, dict):
         provider_map = {}
 
     providers = []
@@ -141,89 +159,62 @@ def refresh_live_catalog() -> tuple[int, int]:
             "openai_compatible": bool(item.get("npm") and "openai" in str(item.get("npm")).casefold()),
         })
 
-    try:
-        openrouter = _read_json_url(OPENROUTER_MODELS_URL)
-        rows = openrouter.get("data", [])
-        ids = sorted({
-            str(row.get("id")) for row in rows
-            if isinstance(row, dict) and row.get("id")
-        })
-        if ids:
-            models_by_provider["openrouter"] = ids
-    except Exception:
-        pass
+    openrouter = payloads["openrouter"]
+    rows = openrouter.get("data", []) if isinstance(openrouter, dict) else []
+    ids = sorted({
+        str(row.get("id")) for row in rows
+        if isinstance(row, dict) and row.get("id")
+    }, key=str.casefold)
+    if ids:
+        models_by_provider["openrouter"] = ids
 
-    # BlockRun publishes a live model catalogue with explicit billing_mode.
-    # Keep only currently available chat models marked exactly as free.
-    blockrun_models = []
-    try:
-        blockrun = _read_json_url(BLOCKRUN_MODELS_URL)
-        rows = blockrun.get("data", [])
-        blockrun_models = sorted({
-            str(row.get("id")) for row in rows
-            if isinstance(row, dict) and row.get("id")
-            and row.get("billing_mode") == "free"
-            and row.get("available", True) is not False
-            and ("chat" in row.get("categories", ["chat"]))
-        }, key=str.casefold)
-    except Exception:
-        blockrun_models = []
+    blockrun = payloads["blockrun"]
+    rows = blockrun.get("data", []) if isinstance(blockrun, dict) else []
+    blockrun_models = sorted({
+        str(row.get("id")) for row in rows
+        if isinstance(row, dict) and row.get("id")
+        and row.get("billing_mode") == "free"
+        and row.get("available", True) is not False
+        and ("chat" in row.get("categories", ["chat"]))
+    }, key=str.casefold)
     models_by_provider["blockrun-free"] = blockrun_models
     if blockrun_models:
         providers.append(dict(BLOCKRUN_FREE_PROVIDER))
 
-    # AI Horde exposes an OpenAI-compatible chat front. Its live /models
-    # endpoint lists only models currently served by online volunteer workers.
-    horde_models = []
-    try:
-        horde = _read_json_url(AI_HORDE_MODELS_URL)
-        rows = horde.get("data", [])
-        horde_models = sorted({
-            str(row.get("id")) for row in rows
-            if isinstance(row, dict) and row.get("id")
-            and ":" not in str(row["id"])
-            and int((row.get("x_horde") or {}).get("workers", 1) or 0) > 0
-        }, key=str.casefold)
-    except Exception:
-        horde_models = []
+    horde = payloads["horde"]
+    rows = horde.get("data", []) if isinstance(horde, dict) else []
+    horde_models = sorted({
+        str(row.get("id")) for row in rows
+        if isinstance(row, dict) and row.get("id")
+        and ":" not in str(row["id"])
+        and int((row.get("x_horde") or {}).get("workers", 1) or 0) > 0
+    }, key=str.casefold)
     models_by_provider["ai-horde-free"] = horde_models
     if horde_models:
         providers.append(dict(AI_HORDE_FREE_PROVIDER))
 
-    # Kilo documents anonymous access for model IDs tagged :free.
-    kilo_models = []
-    try:
-        kilo = _read_json_url(KILO_MODELS_URL)
-        rows = kilo.get("data", [])
-        kilo_models = sorted({
-            str(row.get("id")) for row in rows
-            if isinstance(row, dict) and row.get("id")
-            and (row.get("isFree") is True or str(row["id"]).endswith(":free"))
-            and "text" in (row.get("architecture") or {}).get("input_modalities", ["text"])
-            and "text" in (row.get("architecture") or {}).get("output_modalities", ["text"])
-        }, key=str.casefold)
-    except Exception:
-        kilo_models = []
+    kilo = payloads["kilo"]
+    rows = kilo.get("data", []) if isinstance(kilo, dict) else []
+    kilo_models = sorted({
+        str(row.get("id")) for row in rows
+        if isinstance(row, dict) and row.get("id")
+        and (row.get("isFree") is True or str(row["id"]).endswith(":free"))
+        and "text" in (row.get("architecture") or {}).get("input_modalities", ["text"])
+        and "text" in (row.get("architecture") or {}).get("output_modalities", ["text"])
+    }, key=str.casefold)
     if not kilo_models:
         kilo_models = list(KILO_FREE_FALLBACK_MODELS)
     models_by_provider["kilo-free"] = kilo_models
     if kilo_models:
         providers.append(dict(KILO_FREE_PROVIDER))
 
-    # GrexLabs documents 21 :free model IDs plus auto:free. Fetch the live
-    # OpenAI-compatible /models list and keep only entries that are truly keyless.
-    grex_models = []
-    try:
-        grex = _read_json_url(GREXLABS_MODELS_URL)
-        rows = grex.get("data", [])
-        grex_models = sorted({
-            str(row.get("id")) for row in rows
-            if isinstance(row, dict)
-            and row.get("id")
-            and (str(row["id"]) == "auto:free" or str(row["id"]).endswith(":free"))
-        }, key=str.casefold)
-    except Exception:
-        grex_models = []
+    grex = payloads["grexlabs"]
+    rows = grex.get("data", []) if isinstance(grex, dict) else []
+    grex_models = sorted({
+        str(row.get("id")) for row in rows
+        if isinstance(row, dict) and row.get("id")
+        and (str(row["id"]) == "auto:free" or str(row["id"]).endswith(":free"))
+    }, key=str.casefold)
     if not grex_models:
         grex_models = list(GREXLABS_FREE_FALLBACK_MODELS)
     models_by_provider["grexlabs-free"] = grex_models
@@ -235,13 +226,12 @@ def refresh_live_catalog() -> tuple[int, int]:
             "providers": providers,
             "models_by_provider": models_by_provider,
             "refreshed_at": __import__("datetime").datetime.now().astimezone().isoformat(),
-            "source": [MODELS_DEV_URL, OPENROUTER_MODELS_URL, GREXLABS_MODELS_URL, KILO_MODELS_URL, BLOCKRUN_MODELS_URL, AI_HORDE_MODELS_URL],
+            "source": list(urls.values()),
         }, ensure_ascii=False),
         encoding="utf-8",
     )
     load_catalog.cache_clear()
     return len(providers), sum(len(v) for v in models_by_provider.values())
-
 
 @lru_cache(maxsize=1)
 def load_catalog() -> dict:
