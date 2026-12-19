@@ -113,11 +113,14 @@ Katalogi mogą zawierać modele archiwalne, preview albo wymagające osobnego do
 
 ### Darmowe modele bez własnego klucza API
 
-W katalogu są dwie pozycje oznaczone 🆓:
+Dostawcy oznaczeni 🆓 są sortowani na samej górze listy:
 
-1. **GrexLabs** — modele z identyfikatorem `:free` i `auto:free`; automatycznie ustawiany adres `https://api.grexlabs.in/v1`.
-2. **Kilo AI Gateway** — oficjalny tryb anonimowy dla modeli oznaczonych `:free`; adres `https://ai-gateway.kilo.ai/api/v1`. Lista jest pobierana z publicznego katalogu Kilo.
-LLM7.io pozostaje na zwykłej liście dostawców, ale nie jest oznaczany jako API bez klucza — aktualna dokumentacja wymaga tokenu API.
+1. **AI Horde** — bezpłatna, społecznościowa pula modeli; aplikacja używa anonimowego dostępu bez konta i własnego klucza. Lista modeli jest pobierana z aktywnych modeli online. Żądania mogą długo czekać, bo obsługują je komputery wolontariuszy; anonimowe żądania mają najniższy priorytet.
+2. **GrexLabs** — modele z identyfikatorem `:free` i `auto:free`; adres `https://www.grexlabs.in/api/v1`.
+3. **Kilo AI Gateway** — anonimowy dostęp do modeli oznaczonych `:free`; adres `https://ai-gateway.kilo.ai/api/v1`. Lista jest pobierana z publicznego katalogu Kilo.
+
+AI Horde korzysta z publicznego trybu anonimowego (identyfikator techniczny `0000000000`), a nie z prywatnego klucza użytkownika. Darmowe limity mogą być współdzielone, a dostępność modeli zależy od aktywnych wolontariuszy. GrexLabs i Kilo zmieniają swoje listy modeli, dlatego należy je odświeżać.
+LLM7.io pozostaje na zwykłej liście dostawców, ale nie jest oznaczany jako API bez klucza — wymaga tokenu API.
 
 Po wybraniu dostawcy aplikacja uzupełnia nazwę połączenia, Base URL, protokół i pierwszą dostępną nazwę modelu. Nieobsługiwany, stary wpis Chipotle Pepper AI został usunięty, ponieważ jego adres nie był zgodny ze standardowym API OpenAI. Lista modeli oraz pole **Model ID** są osobne: możesz wybrać model z listy albo wpisać/zmienić jego identyfikator ręcznie. Pole **Nazwa połączenia** również można edytować. Ekrany konfiguracji API mają przewijanie, aby wszystkie pola i przycisk testu były dostępne na małym ekranie Termuxa.
 
