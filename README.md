@@ -111,16 +111,18 @@ W konfiguracji API oraz w ustawieniach połączenia znajduje się przycisk **OD�
 Katalogi mogą zawierać modele archiwalne, preview albo wymagające osobnego dostępu. Dlatego aplikacja nie obiecuje, że każdy wpis zadziała na każdym koncie; po wyborze modelu należy użyć testu połączenia.
 
 
-### Modele FREE bez klucza API
+### Darmowe modele bez własnego klucza API
 
-W wyszukiwarce dostawców jest pozycja **🆓 FREE • GrexLabs (bez klucza API)**. Po jej wybraniu 321 Code AI:
-- ustawia automatycznie adres API i protokół,
-- pobiera listę modeli oznaczonych `:free` oraz `auto:free`,
-- czyści pole klucza API (nie wysyła nagłówka Authorization),
-- pozwala użyć przycisku **TESTUJ API I POŁĄCZ** tak samo jak przy zwykłym API.
+W katalogu są trzy osobne pozycje oznaczone 🆓:
 
-Przycisk **ODŚWIEŻ MODELE ONLINE** aktualizuje listę darmowych modeli. Gdy katalog online jest niedostępny, aplikacja zachowuje krótką listę modeli zapasowych, a nie udaje, że pobrała pełny katalog.
+1. **GrexLabs** — modele z identyfikatorem `:free` i `auto:free`; automatycznie ustawiany adres `https://api.grexlabs.in/v1`.
+2. **Kilo AI Gateway** — oficjalny tryb anonimowy dla `kilo-auto/free` oraz modeli oznaczonych `:free`; adres `https://ai-gateway.kilo.ai/api/v1`. Katalog modeli jest pobierany z publicznego endpointu Kilo.
+3. **LLM7.io** — anonimowy zestaw modeli Turbo. Aplikacja używa technicznego tekstu `unused` jako placeholdera nagłówka, a nie prawdziwego klucza użytkownika. Dostępność anonimowa może się zmieniać, dlatego traktuj ten wpis jako eksperymentalny.
 
-**Ważne:** bezpłatny dostęp jest usługą zewnętrznego dostawcy GrexLabs, a nie lokalnym modelem. Według jego dokumentacji modele `:free` nie wymagają konta ani klucza, ale ruch anonimowy ma limity zależne od adresu IP (m.in. limit dzienny). Dostępność i limity mogą się zmienić. Treść rozmowy jest wysyłana do tego dostawcy, więc nie wpisuj haseł, tokenów, danych prywatnych ani poufnego kodu.
+Po wybraniu dostawcy aplikacja uzupełnia Base URL, protokół i pierwszą dostępną nazwę modelu. Lista modeli oraz pole **Model ID** są osobne: możesz wybrać model z listy albo wpisać/zmienić jego identyfikator ręcznie. Pole **Nazwa połączenia** również można edytować. Ekrany konfiguracji API mają przewijanie, aby wszystkie pola i przycisk testu były dostępne na małym ekranie Termuxa.
 
-Dokumentacja dostawcy: [API](https://grexlabs.in/docs) · [katalog modeli](https://grexlabs.in/models) · [limity i FAQ](https://www.grexlabs.in/faq).
+Przycisk **TESTUJ API I POŁĄCZ** wykonuje prawdziwe krótkie zapytanie do wybranego modelu. Po błędzie aplikacja pokazuje szczegóły odpowiedzi HTTP lub problemu z połączeniem; ponawia wybrane błędy przejściowe, np. 429 i 5xx. Sam wybór modelu nie oznacza jeszcze, że usługa działa — trzeba przejść test.
+
+Przycisk **ODŚWIEŻ MODELE ONLINE** aktualizuje dostępne listy. Gdy jeden katalog jest niedostępny, pozostałe dostawcy nadal mogą zostać odświeżeni. Jeśli endpoint z modelami nie odpowiada, pozostaje krótka lista zapasowa; nie jest ona gwarancją dostępności.
+
+**Ważne:** to są zewnętrzne usługi, nie modele uruchomione lokalnie. Mogą mieć limity, kolejki, przerwy i zmieniać katalog. Przy trybie anonimowym adres IP może być objęty wspólnym limitem. Nie wysyłaj haseł, tokenów, danych prywatnych ani poufnego kodu. W szczególności Kilo informuje, że Auto Free może kierować zapytania do dostawców zapisujących prompty i odpowiedzi.
