@@ -1919,6 +1919,110 @@ class MainApp(App):
     #agent-log { border: round #d49a53; } #project-files { border: round #34a98e; }
     #terminal-output { border: round #398fc4; } #history-log { border: round #a78bfa; }
     #model-list { border: round #e3b45e; }
+
+    /* Final polish: keep the existing layout, improve hierarchy and contrast. */
+    Screen { background: #080f14; color: #e8f1f5; }
+    #shell { background: #080f14; }
+    #brandbar {
+        height: 3; margin: 0 0 1 0; padding: 0 2;
+        border: round #277e75; background: #10251f;
+    }
+    #connection-status {
+        color: #b7f7d1; background: #123b2d;
+        border: round #36b879; padding: 0 2;
+    }
+    #sidebar {
+        background: #101a20; border: round #315c5a;
+        padding: 1;
+    }
+    .side-label {
+        color: #75d6a5; text-style: bold;
+        padding: 1 1 0 1; margin-top: 1;
+    }
+    Button.nav-button {
+        background: #101a20; color: #c5d5dc;
+        border: none; padding: 0 2; margin: 0 0 1 0;
+    }
+    Button.nav-button:hover {
+        background: #1b3435; color: #ffffff;
+    }
+    Button.nav-button.active {
+        background: #174b3d; color: #eafff2;
+        border-left: tall #55df9b; text-style: bold;
+    }
+    #side-footer { color: #83b9aa; border-top: solid #315c5a; }
+    #content-area { padding-left: 1; }
+    ContentSwitcher { background: #080f14; }
+    ContentSwitcher > Vertical {
+        background: #101a21; border: round #315a69; padding: 1 2;
+    }
+    .hero {
+        color: #f2fbff; border-bottom: solid #43b9c5;
+        padding: 1 1; margin-bottom: 1; text-style: bold;
+    }
+    .subhero { color: #a7cbd4; padding: 0 1 1 1; }
+    .hint { color: #9eb2bb; padding: 1; }
+    #chat-model { color: #8bdcf0; }
+    #chat-log {
+        background: #0a151d; border: round #398fb2;
+        scrollbar-color: #398fb2; padding: 1 2;
+    }
+    #chat-input-row { height: 4; }
+    #chat-input {
+        background: #13232d; border: round #398fb2;
+    }
+    #chat-input:focus {
+        background: #17313a; border: round #57d8c8;
+    }
+    #send-chat {
+        background: #176d91; border: round #58cbe6;
+        color: #ffffff; text-style: bold;
+    }
+    #send-chat:hover { background: #2189a8; }
+    #attachment-list {
+        color: #f6d69a; background: #292319;
+        border: round #b98b42;
+    }
+    Input {
+        color: #edf7fa; background: #14232d;
+        border: round #496e80;
+    }
+    Input:focus { background: #19313a; border: round #55d6c8; }
+    TextArea { color: #edf7fa; background: #0b161e; border: round #496e80; }
+    TextArea:focus { border: round #55d6c8; }
+    Button {
+        color: #eaf4f6; background: #1b2b35;
+        border: round #496e80; text-style: bold;
+    }
+    Button:hover { color: #ffffff; background: #24566a; border: round #55d6c8; }
+    Button.-primary { background: #176d91; border: round #58cbe6; color: #ffffff; }
+    Button.-primary:hover { background: #2189a8; }
+    Button:disabled { color: #72838a; background: #172229; border: round #30434d; }
+    #browse-code-file, #browse-gguf {
+        background: #176d91; border: round #58cbe6; color: #ffffff;
+    }
+    RichLog { color: #eaf4f6; background: #0b161e; border: round #496e80; }
+    Label { color: #9be0ca; }
+    Static { color: #dce9ed; }
+    ScrollBar { background: #14232d; color: #43b9c4; }
+    TabbedContent { background: #101c27; border: round #398fb2; }
+    Tab { background: #1a2a36; color: #c8dce4; }
+    Tab:hover { background: #24566a; color: #ffffff; }
+    Tab.-active { background: #176d91; color: #ffffff; text-style: bold; }
+    TabPane { background: #101c27; padding: 1 2; }
+    #setup-card { background: #111f27; border: round #55c6b7; padding: 1 2; }
+    #setup-title { color: #f1fbff; text-style: bold; }
+    #setup-subtitle { color: #a9cbd1; }
+    .field-label { color: #8ee0c2; }
+    #setup-status { color: #c9f5df; border-top: solid #3caa83; }
+    ConfirmScreen { background: #071219; }
+    #confirm-box { background: #112129; border: round #55c6b7; }
+    /* Functional panels each get a restrained identifying accent. */
+    #project-files { border: round #36b879; }
+    #terminal-output { border: round #398fb2; }
+    #history-log { border: round #9b83d5; }
+    #model-list { border: round #d4a64d; }
+    #agent-log { border: round #d49a53; }
     """
 
     def __init__(self):
