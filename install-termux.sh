@@ -28,7 +28,7 @@ SELF="$PREFIX/bin/321"
 ACTION="${1:-}"
 if [ "${ACTION,,}" = "UNINSTALL" ]; then
   rm -f "$SELF"
-  rm -rf "$APP_HOME"
+  rm -rf "$APP_HOME" "$HOME/321Code"
   echo "321 Code został odinstalowany."
   exit 0
 fi
