@@ -89,6 +89,8 @@ def api_chat(base_url, model, api_key, messages, provider="openai-compatible", t
         token=api_key.strip() if api_key and api_key.strip() else "0000000000"
         headers={"Authorization":"Bearer "+token,"X-Title":"321 Code AI"}
         data=_post(url,{"model":model,"messages":msgs,"temperature":0.4},headers,timeout,retries)
+        choices=data.get("choices") or []
+        content=_text(choices[0].get("message",{}).get("content","")) if choices else ""
     else:
         # OpenAI-compatible: OpenAI, OpenRouter, Groq, Together, DeepSeek,
         # Mistral, Fireworks, vLLM, llama.cpp and custom gateways.
