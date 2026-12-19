@@ -6,6 +6,9 @@ on:
     branches: [main]
     paths:
       - "main.py"
+      - "api_client.py"
+      - "api_catalog.py"
+      - "api_catalog.json"
       - "README.md"
       - "tests/**"
       - "requirements.txt"
