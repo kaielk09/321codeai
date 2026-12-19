@@ -28,7 +28,7 @@ def _post(url, payload, headers, timeout, retries=1):
             return data
         except urllib.error.HTTPError as exc:
             detail = exc.read(2000).decode("utf-8", errors="replace")
-            message = f"HTTP {exc.code}: {detail or exc.reason}"
+            message = f"HTTP {exc.code} przy POST {url}: {detail or exc.reason}"
             if exc.code == 429 or 500 <= exc.code < 600:
                 if attempt + 1 < attempts:
                     time.sleep(min(2 ** attempt, 4))
