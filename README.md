@@ -113,11 +113,11 @@ Katalogi mogą zawierać modele archiwalne, preview albo wymagające osobnego do
 
 ### Darmowe modele bez własnego klucza API
 
-W katalogu są trzy osobne pozycje oznaczone 🆓:
+W katalogu są dwie pozycje oznaczone 🆓:
 
 1. **GrexLabs** — modele z identyfikatorem `:free` i `auto:free`; automatycznie ustawiany adres `https://api.grexlabs.in/v1`.
 2. **Kilo AI Gateway** — oficjalny tryb anonimowy dla modeli oznaczonych `:free`; adres `https://ai-gateway.kilo.ai/api/v1`. Lista jest pobierana z publicznego katalogu Kilo.
-3. **LLM7.io** — anonimowy zestaw modeli Turbo. Aplikacja używa technicznego tekstu `unused` jako placeholdera nagłówka, a nie prawdziwego klucza użytkownika. Dostępność anonimowa może się zmieniać, dlatego traktuj ten wpis jako eksperymentalny.
+LLM7.io pozostaje na zwykłej liście dostawców, ale nie jest oznaczany jako API bez klucza — aktualna dokumentacja wymaga tokenu API.
 
 Po wybraniu dostawcy aplikacja uzupełnia nazwę połączenia, Base URL, protokół i pierwszą dostępną nazwę modelu. Nieobsługiwany, stary wpis Chipotle Pepper AI został usunięty, ponieważ jego adres nie był zgodny ze standardowym API OpenAI. Lista modeli oraz pole **Model ID** są osobne: możesz wybrać model z listy albo wpisać/zmienić jego identyfikator ręcznie. Pole **Nazwa połączenia** również można edytować. Ekrany konfiguracji API mają przewijanie, aby wszystkie pola i przycisk testu były dostępne na małym ekranie Termuxa.
 
