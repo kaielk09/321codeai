@@ -18,6 +18,17 @@ GREXLABS_MODELS_URL = "https://www.grexlabs.in/api/v1/models"
 GREXLABS_BASE_URL = "https://www.grexlabs.in/api/v1"
 KILO_MODELS_URL = "https://ai-gateway.kilo.ai/api/v1/models"
 KILO_BASE_URL = "https://ai-gateway.kilo.ai/api/v1"
+AI_HORDE_MODELS_URL = "https://oai.aihorde.net/v1/models"
+AI_HORDE_BASE_URL = "https://oai.aihorde.net/v1"
+AI_HORDE_FREE_PROVIDER = {
+    "id": "ai-horde-free", "slug": "ai-horde-free",
+    "name": "🆓 FREE • AI Horde (anonimowo, kolejka społecznościowa)",
+    "category": "Free keyless AI",
+    "website": "https://aihorde.net/",
+    "api_base_url": AI_HORDE_BASE_URL,
+    "openai_compatible": True, "key_required": False,
+    "notes": "Bezpłatne modele społecznościowe. Bez konta i własnego klucza; odpowiedzi mogą czekać w kolejce. Wysyłany jest anonimowy identyfikator 0000000000.",
+}
 GREXLABS_FREE_PROVIDER = {
     "id": "grexlabs-free",
     "slug": "grexlabs-free",
@@ -131,6 +142,23 @@ def refresh_live_catalog() -> tuple[int, int]:
     except Exception:
         pass
 
+    # AI Horde exposes an OpenAI-compatible chat front. Its live /models
+    # endpoint lists only models currently served by online volunteer workers.
+    horde_models = []
+    try:
+        horde = _read_json_url(AI_HORDE_MODELS_URL)
+        rows = horde.get("data", [])
+        horde_models = sorted({
+            str(row.get("id")) for row in rows
+            if isinstance(row, dict) and row.get("id")
+            and ":" not in str(row["id"])
+            and int((row.get("x_horde") or {}).get("workers", 1) or 0) > 0
+        }, key=str.casefold)
+    except Exception:
+        horde_models = []
+    models_by_provider["ai-horde-free"] = horde_models
+    providers.append(dict(AI_HORDE_FREE_PROVIDER))
+
     # Kilo documents anonymous access for model IDs tagged :free.
     kilo_models = []
     try:
@@ -225,6 +253,7 @@ def load_catalog() -> dict:
 
     # Always show curated keyless providers before the first online refresh.
     for slug, provider, fallbacks in (
+        ("ai-horde-free", AI_HORDE_FREE_PROVIDER, []),
         ("grexlabs-free", GREXLABS_FREE_PROVIDER, GREXLABS_FREE_FALLBACK_MODELS),
         ("kilo-free", KILO_FREE_PROVIDER, KILO_FREE_FALLBACK_MODELS),
     ):
@@ -271,7 +300,7 @@ def get_provider(slug: str) -> dict | None:
 def _supports_chat_completions(item: dict) -> bool:
     """Hide scraped web-app endpoints and providers with unsupported protocols."""
     slug = str(item.get("slug", "")).casefold()
-    if slug in {"grexlabs-free", "kilo-free"}:
+    if slug in {"grexlabs-free", "kilo-free", "ai-horde-free"}:
         return True
     category = str(item.get("category", "")).casefold().strip()
     if category in {
@@ -307,7 +336,7 @@ def search_providers(query: str = "", limit: int = 100) -> list[tuple[str, str]]
         if not q or q in haystack:
             rows.append((name, slug))
     rows.sort(key=lambda pair: (0 if pair[1] in {
-        "grexlabs-free", "kilo-free", "openrouter", "openai", "anthropic",
+        "ai-horde-free", "grexlabs-free", "kilo-free", "openrouter", "openai", "anthropic",
         "google-ai-studio", "groq", "deepseek", "together", "fireworks", "cerebras"
     } else 1, pair[0].casefold()))
     return rows[:max(1, int(limit))]
@@ -340,6 +369,8 @@ def protocol_for_provider(provider: dict | None) -> str:
     if not provider:
         return "openai-compatible"
     slug = str(provider.get("slug", "")).casefold()
+    if slug == "ai-horde-free":
+        return "aihorde"
     if slug in {"anthropic", "claude"}:
         return "anthropic"
     if slug in {"google-ai-studio", "gemini", "google"}:
