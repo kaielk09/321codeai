@@ -14,8 +14,8 @@ CATALOG_FILE = Path(__file__).with_name("api_catalog.json")
 LIVE_CATALOG_FILE = Path.home() / ".321code" / "api_catalog_live.json"
 MODELS_DEV_URL = "https://models.dev/api.json?type=all"
 OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
-GREXLABS_MODELS_URL = "https://api.grexlabs.in/v1/models"
-GREXLABS_BASE_URL = "https://api.grexlabs.in/v1"
+GREXLABS_MODELS_URL = "https://www.grexlabs.in/api/v1/models"
+GREXLABS_BASE_URL = "https://www.grexlabs.in/api/v1"
 KILO_MODELS_URL = "https://ai-gateway.kilo.ai/api/v1/models"
 KILO_BASE_URL = "https://ai-gateway.kilo.ai/api/v1"
 GREXLABS_FREE_PROVIDER = {
@@ -41,10 +41,9 @@ KILO_FREE_PROVIDER = {
     "openai_compatible": True, "key_required": False,
     "notes": "Wyłącznie modele z końcówką :free. Anonimowy dostęp ma limity na adres IP.",
 }
-KILO_FREE_FALLBACK_MODELS = [
-    "minimax/minimax-m2.1:free",
-    "z-ai/glm-5:free",
-]
+# Kilo model availability changes. Do not invent fallback IDs when its live
+# public catalogue cannot be reached; the UI will ask the user to refresh it.
+KILO_FREE_FALLBACK_MODELS: list[str] = []
 
 
 def _read_json_url(url: str, timeout: int = 12) -> dict:
@@ -218,9 +217,11 @@ def load_catalog() -> dict:
     for slug, values in (live.get("models_by_provider", {}) if isinstance(live, dict) else {}).items():
         if str(slug).casefold() in {"chipotle", "llm7-free"}:
             continue
-        existing = model_map.setdefault(str(slug).casefold(), [])
-        seen = {str(x).casefold() for x in existing}
-        existing.extend(x for x in values if str(x).casefold() not in seen)
+        # Live model lists are authoritative. Replacing (not appending) prevents
+        # withdrawn models from lingering in the picker after a refresh.
+        model_map[str(slug).casefold()] = [
+            str(x) for x in values if isinstance(x, (str, int, float))
+        ]
 
     # Always show curated keyless providers before the first online refresh.
     for slug, provider, fallbacks in (
