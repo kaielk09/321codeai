@@ -1407,10 +1407,18 @@ class MainScreen(Screen):
             self.config["base_url"], self.config["model"], self.config.get("api_key", ""),
             messages, self.config.get("api_provider", "openai-compatible")
         )
-        for _ in range(5):
-            result = await asyncio.to_thread(
-                api_chat, *args, timeout=240, retries=2, tools=tools, return_raw=True
-            )
+        for round_index in range(5):
+            try:
+                result = await asyncio.to_thread(
+                    api_chat, *args, timeout=240, retries=2, tools=tools, return_raw=True
+                )
+            except Exception as exc:
+                message = str(exc).casefold()
+                unsupported = any(token in message for token in ("tool", "function", "unsupported", "not support", "nie obsługuje"))
+                if round_index == 0 and unsupported:
+                    self.notify("Ten model nie obsługuje narzędzi MCP. Zwykły czat nadal działa.", severity="warning", timeout=8)
+                    return await self.request_connected_model(messages)
+                raise
             calls = result.get("tool_calls") or []
             content = result.get("content", "")
             if not calls:
