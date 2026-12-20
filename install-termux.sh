@@ -51,9 +51,9 @@ if ! "$VENV/bin/python" -m pip --version >/dev/null 2>&1; then
 fi
 
 echo
-echo "4/5 • Instalacja GUI i MCP (Textual + Model Context Protocol)..."
+echo "4/5 • Instalacja pełnego GUI (Textual)..."
 "$VENV/bin/python" -m pip install --upgrade pip
-"$VENV/bin/python" -m pip install "textual>=1.0,<2.0" "mcp>=1.2,<2"
+"$VENV/bin/python" -m pip install "textual>=1.0,<2.0"
 "$VENV/bin/python" -m pip check
 
 echo
@@ -91,7 +91,7 @@ WRAPPER
 chmod 755 "$SCRIPT_PATH"
 
 echo
-echo "✅ Pełne GUI zostało zainstalowane."
+echo "✅ Pełne GUI zostało zainstalowane."\necho "ℹ️ Roblox Studio MCP działa na Windows; Termux nie instaluje SDK MCP, ponieważ jego zależność pydantic-core nie ma zgodnego gotowego pakietu Android."
 echo "Uruchom: 321 CODE"
 echo "Odinstalowanie: 321 uninstall"
 echo
