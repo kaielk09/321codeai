@@ -26,7 +26,9 @@ Write-Host "[2/4] Instaluję 321 Code i zależności..." -ForegroundColor Yellow
 & $runtimePython -m pip install --disable-pip-version-check --upgrade pip
 if ($LASTEXITCODE -ne 0) { throw "Nie udało się przygotować pip." }
 & $runtimePython -m pip install --disable-pip-version-check $projectRoot
-if ($LASTEXITCODE -ne 0) { throw "Nie udało się zainstalować 321 Code." }\nWrite-Host "[2b/4] Instaluję klienta MCP dla Roblox Studio..." -ForegroundColor Magenta\n& $runtimePython -m pip install --disable-pip-version-check "mcp>=1.2,<2"\nif ($LASTEXITCODE -ne 0) { throw "Nie udało się zainstalować klienta MCP. Sprawdź połączenie i uruchom install.bat ponownie." }
+if ($LASTEXITCODE -ne 0) { throw "Nie udało się zainstalować 321 Code." }Write-Host "[2b/4] Instaluję klienta MCP dla Roblox Studio..." -ForegroundColor Magenta
+& $runtimePython -m pip install --disable-pip-version-check "mcp>=1.2,<2"
+if ($LASTEXITCODE -ne 0) { throw "Nie udało się zainstalować klienta MCP. Sprawdź połączenie i uruchom install.bat ponownie." }
 Write-Host "[3/4] Tworzę komendy CMD..." -ForegroundColor Green
 $q = [char]34
 $nl = [Environment]::NewLine
