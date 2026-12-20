@@ -4,12 +4,11 @@ set -Eeuo pipefail
 APP_HOME="$HOME/.local/share/321code"
 BIN_DIR="${PREFIX:?Termux PREFIX is not set}/bin"
 WRAPPER="$BIN_DIR/321"
-REPO_ARCHIVE="https://codeload.github.com/kaielk09/321codeai/tar.gz/refs/heads/main"
+ASSET_URL="https://github.com/kaielk09/321codeai/releases/download/termux-latest/321-code-ui-aarch64.tar.gz"
 
 fail() {
   echo
-  echo "❌ Instalacja 321 Code nie powiodła się."
-  echo "Nie usunięto poprzedniej instalacji."
+  echo "Instalacja 321 Code nie powiodła się. Poprzednia instalacja została zachowana."
   exit 1
 }
 trap fail ERR
@@ -19,87 +18,63 @@ if [ ! -d "/data/data/com.termux/files/usr" ]; then
   exit 1
 fi
 
-echo "321 CODE • instalacja aplikacji Python z GitHub"
+case "$(uname -m)" in
+  aarch64|arm64) ;;
+  *) echo "Ta kompilacja wymaga Android ARM64 (aarch64)."; exit 1 ;;
+esac
+
 pkg update -y
-pkg install -y python curl tar
+pkg install -y curl tar
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-echo "Pobieranie kodu 321 Code..."
-curl -fL --retry 3 "$REPO_ARCHIVE" -o "$tmp/321code.tar.gz"
-mkdir -p "$tmp/source"
-tar -xzf "$tmp/321code.tar.gz" --strip-components=1 -C "$tmp/source"
+echo "Pobieranie gotowej aplikacji C++ z GitHub Releases..."
+curl -fL --retry 3 --retry-delay 2 "$ASSET_URL" -o "$tmp/321-code-ui.tar.gz"
+tar -tzf "$tmp/321-code-ui.tar.gz" | grep -qx "321-code-ui"
+mkdir -p "$tmp/unpacked"
+tar -xzf "$tmp/321-code-ui.tar.gz" -C "$tmp/unpacked"
+test -s "$tmp/unpacked/321-code-ui"
+chmod 755 "$tmp/unpacked/321-code-ui"
 
-required_files=(
-  "main.py"
-  "termux_main.py"
-  "termux_mode.py"
-  "api_client.py"
-  "api_catalog.py"
-  "api_catalog.json"
-  "requirements.txt"
-)
-for file in "${required_files[@]}"; do
-  if [ ! -s "$tmp/source/$file" ]; then
-    echo "Brakuje pliku w repozytorium: $file"
-    exit 1
-  fi
-done
-
-echo "Przygotowywanie prywatnego środowiska Python..."
-python -m venv "$tmp/source/.venv"
-"$tmp/source/.venv/bin/python" -m pip install --disable-pip-version-check --upgrade pip
-"$tmp/source/.venv/bin/python" -m pip install --disable-pip-version-check -r "$tmp/source/requirements.txt"
-
-echo "Instalowanie plików..."
 mkdir -p "$(dirname "$APP_HOME")" "$BIN_DIR"
-old_home="$APP_HOME.old"
-rm -rf "$old_home"
-if [ -d "$APP_HOME" ]; then
-  mv "$APP_HOME" "$old_home"
-fi
-if ! mv "$tmp/source" "$APP_HOME"; then
-  [ ! -d "$old_home" ] || mv "$old_home" "$APP_HOME"
+backup="$APP_HOME.backup"
+rm -rf "$backup"
+if [ -d "$APP_HOME" ]; then mv "$APP_HOME" "$backup"; fi
+mkdir -p "$APP_HOME"
+if ! install -m 755 "$tmp/unpacked/321-code-ui" "$APP_HOME/321-code-ui"; then
+  rm -rf "$APP_HOME"
+  [ ! -d "$backup" ] || mv "$backup" "$APP_HOME"
   exit 1
 fi
-rm -rf "$old_home"
 
-cat > "$WRAPPER" <<'WRAPPER_SCRIPT'
+cat > "$tmp/321" <<'WRAPPER'
 #!/data/data/com.termux/files/usr/bin/bash
 set -Eeuo pipefail
 APP_HOME="$HOME/.local/share/321code"
 ACTION="$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')"
-
 if [ "$ACTION" = "uninstall" ]; then
   rm -f "${PREFIX:?}/bin/321"
   rm -rf "$APP_HOME"
   echo "321 Code odinstalowany."
   exit 0
 fi
-
 if [ "$ACTION" = "--version" ] || [ "$ACTION" = "-v" ]; then
-  echo "321 Code AI — wersja z GitHub main"
+  echo "321 Code AI C++ (Termux ARM64)"
   exit 0
 fi
-
-if [ "$ACTION" = "code" ]; then
-  shift
-fi
-
-if [ ! -x "$APP_HOME/.venv/bin/python" ]; then
-  echo "Nie znaleziono środowiska 321 Code. Uruchom ponownie instalator."
+if [ "$ACTION" = "code" ]; then shift; fi
+if [ ! -x "$APP_HOME/321-code-ui" ]; then
+  echo "Nie znaleziono programu. Uruchom ponownie instalator."
   exit 1
 fi
-
-export PYTHONUTF8=1
-export PYTHONPATH="$APP_HOME${PYTHONPATH:+:$PYTHONPATH}"
-exec "$APP_HOME/.venv/bin/python" "$APP_HOME/main.py" "$@"
-WRAPPER_SCRIPT
-chmod 755 "$WRAPPER"
-
+exec "$APP_HOME/321-code-ui" "$@"
+WRAPPER
+install -m 755 "$tmp/321" "$WRAPPER"
+rm -rf "$backup"
 trap - ERR
+
 echo
-echo "✅ 321 Code zainstalowany."
-echo "Uruchamianie interfejsu..."
-"$WRAPPER" CODE
+echo "321 Code C++ został zainstalowany."
+echo "Uruchom poleceniem: 321 code"
+echo "Odinstaluj poleceniem: 321 uninstall"
