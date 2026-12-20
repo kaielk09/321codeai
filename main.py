@@ -540,41 +540,32 @@ def download_hf_gguf(link: str, requested_file: str, token: str = "") -> Path:
 
 class SetupScreen(ModalScreen[bool]):
     CSS = """
-    SetupScreen { align: center middle; background: #08060dcc; }
-    #setup-card { width: 92%; max-width: 104; height: 90%; border: round #7544a8; background: #100b18; padding: 1 2; }
+    SetupScreen { align: center middle; background: #080611; color: #eee8fa; }
+    #setup-card { width: 92%; max-width: 108; height: 92%; border: round #7550b5; background: #100d1b; padding: 1 2; }
     #setup-card.mobile-setup { width: 100%; max-width: 100%; height: 100%; padding: 0 1; }
     #setup-card.mobile-setup TabPane { padding: 0 1; }
     #setup-card.mobile-setup Input, #setup-card.mobile-setup Select, #setup-card.mobile-setup Button { width: 100%; }
-    #api-setup-scroll { height: 1fr; width: 100%; padding: 0; }
-    #setup-title { color: #e4caff; text-style: bold; text-align: center; padding: 1; }
-    #setup-subtitle { color: #a99ab9; text-align: center; padding-bottom: 1; }
-    .field-label { color: #c9a8ef; padding-top: 1; }
-    .hint { color: #9486a3; }
-    Input { border: round #49345f; background: #171020; }
-    Button { margin-top: 1; }
+    #api-setup-scroll { height: 1fr; width: 100%; padding: 0 1; }
+    #setup-title { color: #f7f1ff; text-style: bold; text-align: center; padding: 1 0; }
+    #setup-subtitle { color: #b7a7cf; text-align: center; padding-bottom: 1; }
+    .field-label, Label { color: #c4a2ff; text-style: bold; padding-top: 1; }
+    .hint { color: #a397b5; padding: 1 0; }
+    Input, Select { color: #f3edff; border: round #51416f; background: #171225; }
+    Input:focus, Select:focus { border: round #b18af0; background: #211832; }
+    Button { color: #f2ebff; background: #211831; border: round #51416f; text-style: bold; margin-top: 1; }
+    Button:hover { color: #fff; background: #3b2859; border: round #b18af0; }
+    Button.-primary { color: #fff; background: #6841a4; border: round #b18af0; }
+    Button.-primary:hover { background: #8056c4; }
     #local-model-row { width: 100%; height: 3; }
     #local-model { width: 1fr; min-width: 8; height: 3; }
-    #browse-local-model { width: 7; min-width: 7; max-width: 7; height: 3; margin: 0 0 0 1; padding: 0; color: #ffffff; background: #7138ad; border: round #bd8bf0; text-style: bold; }
-    #setup-status { height: 3; color: #d7c2ef; padding: 1; }
-    TabbedContent { height: 1fr; }
-    TabPane { padding: 1; }
-    /* Setup screen: matching cyan/teal/gold palette */
-    SetupScreen { background: #08131de8; }
-    #setup-card { border: round #56c9e8; background: #111f2a; }
-    #setup-title { color: #f4fbff; }
-    #setup-subtitle { color: #9acbd3; }
-    .field-label { color: #77d7d0; }
-    Input { color: #f3f8fc; border: round #527b91; background: #14222e; }
-    Input:focus { border: round #55d6c8; background: #19313a; }
-    Button { color: #eef7fb; background: #1b2b38; border: round #527b91; }
-    Button:hover { background: #24566a; border: round #55d6c8; }
-    Button.-primary { background: #176d91; border: round #56c9e8; }
-    #browse-local-model { background: #176d91; border: round #56c9e8; }
-    #setup-status { color: #c8f4e4; }
-    TabbedContent { border: round #398fc4; background: #101c27; }
-    Tab { background: #1a2a38; color: #d4e9f0; }
-    Tab.-active { background: #176d91; color: #ffffff; }
-    TabPane { background: #101c27; }
+    #browse-local-model { width: 8; min-width: 8; max-width: 8; height: 3; margin: 0 0 0 1; padding: 0; color: #fff; background: #6841a4; border: round #b18af0; text-style: bold; }
+    #setup-status { height: 3; color: #c9f8e9; padding: 1; border-top: solid #3b9c7d; }
+    TabbedContent { height: 1fr; border: round #5b4380; background: #100d1b; }
+    Tab { color: #cfc2e2; background: #1b1528; border: none; }
+    Tab:hover { color: #fff; background: #35244d; }
+    Tab.-active { color: #fff; background: #6841a4; text-style: bold; }
+    TabPane { padding: 1 2; background: #100d1b; }
+    ScrollBar { background: #171225; color: #9368d5; }
     """
     BINDINGS = [("escape", "cancel", "Cancel")]
 
@@ -844,8 +835,10 @@ class SetupScreen(ModalScreen[bool]):
 
 class ConfirmScreen(ModalScreen[bool]):
     CSS = """
-    ConfirmScreen { align: center middle; background: #08060dcc; }
-    #confirm-box { width: 64; border: round #7544a8; background: #100b18; padding: 2; }
+    ConfirmScreen { align: center middle; background: #080611ee; }
+    #confirm-box { width: 68; max-width: 90%; border: round #9368d5; background: #171126; padding: 2 3; }
+    Button { margin-top: 1; }
+    Button.-primary { background: #6841a4; border: round #b18af0; }
     """
     def __init__(self, message: str):
         super().__init__()
@@ -890,20 +883,20 @@ class MainScreen(Screen):
                 source_label = "LOKALNY" if self.config.get("source") in ("local", "huggingface") else "API"
                 yield Static(f"●  {source_label}  •  {model_display_name(self.config)[:28]}", id="connection-status")
             with Horizontal(id="workspace-layout"):
-                with Vertical(id="sidebar"):
-                    yield Static("🧭 NAWIGACJA", classes="side-label")
+                with VerticalScroll(id="sidebar"):
+                    yield Static("WORKSPACE", classes="side-label")
                     yield Button("✦  Czat", id="nav-chat", classes="nav-button active")
                     yield Button("◈  Agent", id="nav-agent", classes="nav-button")
                     yield Button("</>  Edytor kodu", id="nav-code", classes="nav-button")
                     yield Button("▣  Projekty", id="nav-projects", classes="nav-button")
                     yield Button("◉  Modele", id="nav-models", classes="nav-button")
-                    yield Static("⚙️ USTAWIENIA", classes="side-label")
+                    yield Static("NARZĘDZIA", classes="side-label")
                     yield Button("⇄  Połączenie API", id="nav-api", classes="nav-button")
                     yield Button("⌘  Terminal", id="nav-terminal", classes="nav-button")
                     yield Button("⚙  Ustawienia", id="nav-settings", classes="nav-button")
                     yield Button("☷  Historia", id="nav-history", classes="nav-button")
                     yield Button("🔌  MCP / Roblox", id="nav-mcp", classes="nav-button")
-                    yield Static("LOCAL WORKSPACE", id="side-footer")
+                    yield Static("321 CODE  •  AI IDE", id="side-footer")
                 with Vertical(id="content-area"):
                     with ContentSwitcher(initial="chat-view", id="workspace"):
                         with Vertical(id="chat-view"):
@@ -1788,502 +1781,77 @@ class MainApp(App):
     TITLE = "321 Code"
     SUB_TITLE = "Środowisko programistyczne AI • Windows / Termux"
     CSS = """
-    Screen {
-        background: #08060e;
-        color: #eee7f8;
-    }
-    #shell {
-        height: 1fr;
-        padding: 1 1;
-        background: #08060e;
-    }
-    #brandbar {
-        height: 3;
-        border: round #68428a;
-        background: #160f20;
-        padding: 0 2;
-        margin-bottom: 1;
-    }
-    #brandbar Static:first-of-type {
-        width: 1fr;
-        color: #f5eaff;
-        content-align: left middle;
-        text-style: bold;
-    }
-    #connection-status {
-        width: 1fr;
-        color: #c9a5ef;
-        background: #211431;
-        border: round #50336b;
-        padding: 0 1;
-        content-align: right middle;
-        text-style: bold;
-    }
-    #workspace-layout { height: 1fr; }
-    #mobile-nav { display: none; width: 16; min-width: 12; height: 3; }
-    #api-view { height: 1fr; }
-    #api-manage-scroll { height: 1fr; width: 100%; padding: 0 1; }
-    #api-setup-scroll { height: 1fr; width: 100%; padding: 0 1; }
-    #api-manage-scroll Input, #api-manage-scroll Select, #api-manage-scroll Button { width: 100%; }
-    #api-setup-scroll Input, #api-setup-scroll Select, #api-setup-scroll Button { width: 100%; }
-    #manage-api-actions { width: 100%; height: auto; }
-    #manage-api-actions Button { width: 100%; }
-    #sidebar {
-        width: 24;
-        min-width: 20;
-        border: round #49305f;
-        background: #100b17;
-        padding: 1;
-    }
-    .side-label {
-        height: 2;
-        color: #bd91e8;
-        text-style: bold;
-        padding: 1 1 0 1;
-        margin-top: 1;
-    }
-    Button.nav-button {
-        width: 100%;
-        height: 3;
-        min-height: 3;
-        border: none;
-        background: #100b17;
-        color: #cbbbdc;
-        content-align: left middle;
-        padding: 0 2;
-        margin: 0 0 1 0;
-    }
-    Button.nav-button:hover {
-        background: #2b1b3d;
-        color: #ffffff;
-    }
-    Button.nav-button.active {
-        background: #593578;
-        color: #ffffff;
-        text-style: bold;
-        border-left: tall #c18cff;
-    }
-    #side-footer {
-        dock: bottom;
-        height: 2;
-        color: #8e78a3;
-        content-align: center middle;
-        border-top: solid #352443;
-    }
-    #content-area {
-        width: 1fr;
-        height: 1fr;
-        padding-left: 1;
-    }
-    #workspace { height: 1fr; }
-    ContentSwitcher { background: #090710; }
-    ContentSwitcher > Vertical {
-        height: 1fr;
-        padding: 1 2;
-        border: round #49305f;
-        background: #100b18;
-    }
-    .hero {
-        height: 3;
-        color: #f0ddff;
-        text-style: bold;
-        padding: 1 1;
-        border-bottom: solid #704991;
-        margin-bottom: 1;
-    }
-    .subhero {
-        color: #c4a4e1;
-        padding: 0 1 1 1;
-    }
-    .hint {
-        color: #9e8daf;
-        padding: 1 1;
-    }
-    #chat-layout { height: 1fr; }
-    #chat-model {
-        height: 2;
-        color: #c8a4e8;
-        padding: 0 1;
-    }
-    #chat-log {
-        height: 1fr;
-        border: round #694486;
-        background: #08060e;
-        padding: 1 2;
-        scrollbar-color: #8052a9;
-    }
-    #attachment-list {
-        height: 2;
-        color: #d7b9f1;
-        background: #171020;
-        border: round #49305f;
-        padding: 0 1;
-    }
-    #chat-actions {
-        height: 4;
-        align: left middle;
-    }
-    #chat-input-row {
-        height: 4;
-        align: left middle;
-    }
-    #chat-input {
-        width: 1fr;
-        height: 3;
-        border: round #765095;
-        background: #171020;
-    }
-    #chat-input:focus {
-        border: round #d0a5ff;
-        background: #21142f;
-    }
-    #send-chat {
-        width: 16;
-        min-width: 16;
-        height: 3;
-        background: #7541aa;
-        border: round #c18df0;
-    }
-    Input {
-        color: #f5edff;
-        border: round #604275;
-        background: #171020;
-        padding: 0 1;
-    }
-    Input:focus {
-        border: round #c18cff;
-        background: #211431;
-    }
-    TextArea {
-        color: #f5edff;
-        height: 1fr;
-        border: round #604275;
-        background: #090710;
-        padding: 1;
-    }
-    TextArea:focus { border: round #c18cff; }
-    Button {
-        height: 3;
-        min-width: 12;
-        border: round #604275;
-        background: #21152e;
-        color: #eee3fa;
-        text-style: bold;
-    }
-    Button:hover {
-        background: #563078;
-        border: round #c18cff;
-        color: #ffffff;
-    }
-    Button:focus { border: round #d1a5ff; }
-    Button.-primary {
-        background: #70409d;
-        border: round #bd8bf0;
-        color: #ffffff;
-    }
-    Button.-primary:hover { background: #8950bd; }
-    Button:disabled {
-        color: #756982;
-        background: #171020;
-        border: round #352542;
-    }
-    #code-open-path, #model-path { width: 1fr; min-width: 10; }
-    #browse-code-file, #browse-gguf {
-        width: 9;
-        min-width: 9;
-        height: 3;
-        margin: 0;
-        padding: 0;
-        color: #ffffff;
-        background: #7541aa;
-        border: round #c18af2;
-        text-style: bold;
-    }
-    RichLog {
-        color: #eee7fa;
-        border: round #604075;
-        background: #090710;
-        padding: 1 2;
-    }
-    Label {
-        color: #d9b8f5;
-        padding-top: 1;
-        text-style: bold;
-    }
-    Static { color: #e5d8f3; }
-    ScrollBar { background: #1a1025; color: #a76add; }
-    #project-files, #model-list, #terminal-output, #history-log, #agent-log {
-        height: 1fr;
-    }
-    #agent-task { margin-bottom: 1; }
-    #setup-card {
-        width: 92%;
-        max-width: 104;
-        height: 90%;
-        border: round #a970e8;
-        background: #120b1d;
-        padding: 1 2;
-    }
-    #setup-title {
-        color: #f5eaff;
-        text-style: bold;
-        text-align: center;
-        padding: 1;
-    }
-    #setup-subtitle {
-        color: #c4a8dc;
-        text-align: center;
-        padding-bottom: 1;
-    }
-    .field-label { color: #d1b0f0; padding-top: 1; }
-    TabbedContent {
-        height: 1fr;
-        border: round #704991;
-        background: #100a19;
-    }
-    Tab { background: #1b1127; color: #d3bce9; border: none; }
-    Tab:hover { background: #39204f; color: #ffffff; }
-    Tab.-active {
-        background: #70409d;
-        color: #ffffff;
-        text-style: bold;
-    }
-    TabPane { padding: 1 2; background: #100a19; }
-    #setup-status {
-        height: 3;
-        color: #e7d6f7;
-        padding: 1;
-        border-top: solid #6a438b;
-    }
-    ConfirmScreen { align: center middle; background: #08060de8; }
-    #confirm-box {
-        width: 68;
-        max-width: 90%;
-        border: round #a970e8;
-        background: #120b1d;
-        padding: 2 3;
-    }
-    /* Compact terminal layout for Textual 1.x. */
-    #shell { padding: 0; }
-    #sidebar { width: 19; min-width: 17; padding: 0; }
-    #content-area { padding-left: 0; }
-    ContentSwitcher > Vertical { padding: 1; }
-    #chat-actions Button { min-width: 9; padding: 0 1; }
-    #send-chat { width: 13; min-width: 13; }
-    /* 321 Code • refreshed multi-accent theme */
-    #brandbar { border: round #36c9c3; background: #10232a; }
-    #brandbar Static:first-of-type { color: #f3fbff; }
-    #connection-status { color: #a7f3d0; background: #12352f; border: round #34d399; }
-    #sidebar { border: round #287d86; background: #101c25; }
-    .side-label { color: #62d6ce; }
-    Button.nav-button { background: #101c25; color: #c9dce7; }
-    Button.nav-button:hover { background: #173c48; color: #ffffff; }
-    Button.nav-button.active { background: #17616a; color: #ffffff; border-left: tall #55e0d2; }
-    #side-footer { color: #78b9c5; border-top: solid #287d86; }
-    ContentSwitcher > Vertical { border: round #286b78; background: #101a23; }
-    .hero { color: #f4fbff; border-bottom: solid #36c9c3; }
-    .subhero { color: #8edbd7; } .hint { color: #a5b8c5; }
-    #chat-model { color: #72d9ed; }
-    #chat-log { border: round #398fc4; background: #0c1722; scrollbar-color: #398fc4; }
-    #attachment-list { color: #f4d28b; background: #282216; border: round #b98b42; }
-    #chat-input { border: round #398fc4; background: #132333; }
-    #chat-input:focus { border: round #5be0d2; background: #17313c; }
-    #send-chat { background: #176d91; border: round #56c9e8; }
-    Input { color: #f3f8fc; border: round #527b91; background: #14222e; }
-    Input:focus { border: round #55d6c8; background: #19313a; }
-    TextArea { color: #f3f8fc; border: round #527b91; background: #0c1722; }
-    TextArea:focus { border: round #55d6c8; }
-    Button { border: round #527b91; background: #1b2b38; color: #eef7fb; }
-    Button:hover { background: #24566a; border: round #55d6c8; color: #ffffff; }
-    Button.-primary { background: #176d91; border: round #56c9e8; color: #ffffff; }
-    Button.-primary:hover { background: #2088a8; }
-    #browse-code-file, #browse-gguf { background: #176d91; border: round #56c9e8; }
-    RichLog { color: #eaf5fa; border: round #527b91; background: #0c1722; }
-    Label { color: #8edbd7; } Static { color: #d9e8ee; }
-    ScrollBar { background: #14232e; color: #43b9c4; }
-    #setup-card { border: round #56c9e8; background: #111f2a; }
-    #setup-title { color: #f4fbff; } #setup-subtitle { color: #9acbd3; }
-    .field-label { color: #77d7d0; }
-    TabbedContent { border: round #398fc4; background: #101c27; }
-    Tab { background: #1a2a38; color: #d4e9f0; }
-    Tab:hover { background: #24566a; color: #ffffff; }
-    Tab.-active { background: #176d91; color: #ffffff; }
-    TabPane { background: #101c27; }
-    #setup-status { color: #c8f4e4; border-top: solid #34a98e; }
-    ConfirmScreen { background: #08131de8; }
-    #confirm-box { border: round #56c9e8; background: #111f2a; }
-    #agent-log { border: round #d49a53; } #project-files { border: round #34a98e; }
-    #terminal-output { border: round #398fc4; } #history-log { border: round #a78bfa; }
-    #model-list { border: round #e3b45e; }
-
-    /* Final polish: keep the existing layout, improve hierarchy and contrast. */
-    Screen { background: #080f14; color: #e8f1f5; }
-    #shell { background: #080f14; }
-    #brandbar {
-        height: 3; margin: 0 0 1 0; padding: 0 2;
-        border: round #277e75; background: #10251f;
-    }
-    #connection-status {
-        color: #b7f7d1; background: #123b2d;
-        border: round #36b879; padding: 0 2;
-    }
-    #sidebar {
-        background: #101a20; border: round #315c5a;
-        padding: 1;
-    }
-    .side-label {
-        color: #75d6a5; text-style: bold;
-        padding: 1 1 0 1; margin-top: 1;
-    }
-    Button.nav-button {
-        background: #101a20; color: #c5d5dc;
-        border: none; padding: 0 2; margin: 0 0 1 0;
-    }
-    Button.nav-button:hover {
-        background: #1b3435; color: #ffffff;
-    }
-    Button.nav-button.active {
-        background: #174b3d; color: #eafff2;
-        border-left: tall #55df9b; text-style: bold;
-    }
-    #side-footer { color: #83b9aa; border-top: solid #315c5a; }
-    #content-area { padding-left: 1; }
-    ContentSwitcher { background: #080f14; }
-    ContentSwitcher > Vertical {
-        background: #101a21; border: round #315a69; padding: 1 2;
-    }
-    .hero {
-        color: #f2fbff; border-bottom: solid #43b9c5;
-        padding: 1 1; margin-bottom: 1; text-style: bold;
-    }
-    .subhero { color: #a7cbd4; padding: 0 1 1 1; }
-    .hint { color: #9eb2bb; padding: 1; }
-    #chat-model { color: #8bdcf0; }
-    #chat-log {
-        background: #0a151d; border: round #398fb2;
-        scrollbar-color: #398fb2; padding: 1 2;
-    }
-    #chat-input-row { height: 4; }
-    #chat-input {
-        background: #13232d; border: round #398fb2;
-    }
-    #chat-input:focus {
-        background: #17313a; border: round #57d8c8;
-    }
-    #send-chat {
-        background: #176d91; border: round #58cbe6;
-        color: #ffffff; text-style: bold;
-    }
-    #send-chat:hover { background: #2189a8; }
-    #attachment-list {
-        color: #f6d69a; background: #292319;
-        border: round #b98b42;
-    }
-    Input {
-        color: #edf7fa; background: #14232d;
-        border: round #496e80;
-    }
-    Input:focus { background: #19313a; border: round #55d6c8; }
-    TextArea { color: #edf7fa; background: #0b161e; border: round #496e80; }
-    TextArea:focus { border: round #55d6c8; }
-    Button {
-        color: #eaf4f6; background: #1b2b35;
-        border: round #496e80; text-style: bold;
-    }
-    Button:hover { color: #ffffff; background: #24566a; border: round #55d6c8; }
-    Button.-primary { background: #176d91; border: round #58cbe6; color: #ffffff; }
-    Button.-primary:hover { background: #2189a8; }
-    Button:disabled { color: #72838a; background: #172229; border: round #30434d; }
-    #browse-code-file, #browse-gguf {
-        background: #176d91; border: round #58cbe6; color: #ffffff;
-    }
-    RichLog { color: #eaf4f6; background: #0b161e; border: round #496e80; }
-    Label { color: #9be0ca; }
-    Static { color: #dce9ed; }
-    ScrollBar { background: #14232d; color: #43b9c4; }
-    TabbedContent { background: #101c27; border: round #398fb2; }
-    Tab { background: #1a2a36; color: #c8dce4; }
-    Tab:hover { background: #24566a; color: #ffffff; }
-    Tab.-active { background: #176d91; color: #ffffff; text-style: bold; }
-    TabPane { background: #101c27; padding: 1 2; }
-    #setup-card { background: #111f27; border: round #55c6b7; padding: 1 2; }
-    #setup-card.mobile-setup { width: 100%; max-width: 100%; height: 100%; padding: 0 1; }
-    #setup-card.mobile-setup TabPane { padding: 0 1; }
-    #setup-card.mobile-setup Input, #setup-card.mobile-setup Select, #setup-card.mobile-setup Button { width: 100%; }
-    #setup-card.mobile-setup #api-setup-scroll { height: 1fr; width: 100%; }
-    #setup-title { color: #f1fbff; text-style: bold; }
-    #setup-subtitle { color: #a9cbd1; }
-    .field-label { color: #8ee0c2; }
-    #setup-status { color: #c9f5df; border-top: solid #3caa83; }
-    ConfirmScreen { background: #071219; }
-    #confirm-box { background: #112129; border: round #55c6b7; }
-    /* Functional panels each get a restrained identifying accent. */
-    #project-files { border: round #36b879; }
-    #terminal-output { border: round #398fb2; }
-    #history-log { border: round #9b83d5; }
-    #model-list { border: round #d4a64d; }
-    #agent-log { border: round #d49a53; }
-
-    /* 321 Code AI — unified premium purple / graphite finish. */
     Screen { background: #080711; color: #eee9fa; }
-    #shell { background: #080711; padding: 0 1; }
-    #brandbar { height: 3; margin: 0 0 1 0; padding: 0 2; background: #171126; border: round #7650b8; }
-    #brandbar Static:first-of-type { color: #f5efff; text-style: bold; }
-    #connection-status { color: #c9f8e9; background: #142a25; border: round #3b9c7d; padding: 0 2; }
-    #sidebar { width: 21; min-width: 19; padding: 1; background: #100d19; border: round #49336b; }
-    .side-label { color: #c4a0ff; text-style: bold; padding: 1 1 0 1; }
-    Button.nav-button { height: 3; margin: 0 0 1 0; padding: 0 2; background: #100d19; color: #d7cce9; border: round #302443; }
-    Button.nav-button:hover { background: #261b38; border: round #9368d5; }
-    Button.nav-button.active { background: #39245a; color: #ffffff; border: round #a57be8; border-left: tall #c19aff; }
-    #side-footer { color: #8876a4; border-top: solid #49336b; }
-    #content-area { padding-left: 1; }
+    #shell { height: 1fr; padding: 0 1; background: #080711; }
+    #brandbar { height: 3; margin: 0 0 1 0; padding: 0 2; border: round #7650b8; background: #171126; }
+    #brandbar Static:first-of-type { width: 1fr; color: #f5efff; content-align: left middle; text-style: bold; }
+    #connection-status { width: 1fr; color: #c9f8e9; background: #142a25; border: round #3b9c7d; padding: 0 2; content-align: right middle; text-style: bold; }
+    #mobile-nav { display: none; width: 18; min-width: 14; height: 3; margin-left: 1; }
+    #workspace-layout { height: 1fr; }
+    #sidebar { width: 24; min-width: 21; height: 1fr; padding: 1; border: round #49336b; background: #100d19; scrollbar-color: #7650b8; }
+    .side-label { height: 2; color: #9c7acb; text-style: bold; padding: 1 1 0 1; margin-top: 1; }
+    Button.nav-button { width: 100%; height: 3; min-height: 3; margin: 0 0 1 0; padding: 0 2; border: round #302443; background: #100d19; color: #d7cce9; content-align: left middle; }
+    Button.nav-button:hover { background: #261b38; border: round #7650b8; color: #fff; }
+    Button.nav-button.active { background: #39245a; color: #fff; border: round #a57be8; border-left: tall #c19aff; text-style: bold; }
+    #side-footer { height: 2; margin-top: 1; padding-top: 1; color: #8876a4; content-align: center middle; border-top: solid #49336b; }
+    #content-area { width: 1fr; height: 1fr; padding-left: 1; }
+    #workspace { height: 1fr; }
     ContentSwitcher { background: #080711; }
-    ContentSwitcher > Vertical { background: #100d19; border: round #49336b; padding: 1 2; }
-    .hero { height: 3; color: #f6f0ff; border-bottom: solid #8961c8; padding: 1 1; margin-bottom: 1; text-style: bold; }
+    ContentSwitcher > Vertical { height: 1fr; padding: 1 2; border: round #49336b; background: #100d19; }
+    .hero { height: 3; color: #f6f0ff; text-style: bold; padding: 1 1; border-bottom: solid #8961c8; margin-bottom: 1; }
     .subhero { color: #c2addf; padding: 0 1 1 1; }
     .hint { color: #a99bbd; padding: 1; }
-    #chat-model { color: #a9dff0; }
-    #chat-log { color: #f0eafa; background: #090712; border: round #5d4780; padding: 1 2; scrollbar-color: #9368d5; }
+    #chat-layout { height: 1fr; }
+    #chat-model { height: 2; color: #a9dff0; padding: 0 1; }
+    #chat-log { height: 1fr; color: #f0eafa; background: #090712; border: round #5d4780; padding: 1 2; scrollbar-color: #9368d5; }
+    #attachment-list { height: 2; color: #f1d59d; background: #282116; border: round #a98749; padding: 0 1; }
     #chat-actions { height: 4; align: left middle; }
     #chat-actions Button { min-width: 8; padding: 0 1; margin-right: 1; }
     #chat-input-row { height: 4; align: left middle; }
     #chat-input { width: 1fr; min-width: 8; height: 3; color: #f5efff; background: #171126; border: round #7453a7; }
     #chat-input:focus { background: #211735; border: round #c09aff; }
-    #send-chat { width: 13; min-width: 10; height: 3; margin-left: 1; color: #ffffff; background: #6841a4; border: round #b18be9; }
+    #send-chat { width: 13; min-width: 10; height: 3; margin-left: 1; color: #fff; background: #6841a4; border: round #b18be9; }
     #send-chat:hover { background: #8056c4; }
     Input { color: #f4effb; background: #171126; border: round #51416c; padding: 0 1; }
     Input:focus { background: #211735; border: round #b18be9; }
-    TextArea { color: #f4effb; background: #090712; border: round #51416c; padding: 1; }
+    TextArea { height: 1fr; color: #f4effb; background: #090712; border: round #51416c; padding: 1; }
     TextArea:focus { border: round #b18be9; }
-    Button { color: #f0eafa; background: #211831; border: round #51416c; text-style: bold; }
-    Button:hover { color: #ffffff; background: #392653; border: round #b18be9; }
-    Button.-primary { color: #ffffff; background: #6841a4; border: round #b18be9; }
+    Button { height: 3; min-width: 12; color: #f0eafa; background: #211831; border: round #51416c; text-style: bold; }
+    Button:hover { color: #fff; background: #392653; border: round #b18be9; }
+    Button:focus { border: round #d1a5ff; }
+    Button.-primary { color: #fff; background: #6841a4; border: round #b18be9; }
     Button.-primary:hover { background: #8056c4; }
     Button:disabled { color: #71677f; background: #171321; border: round #332a40; }
-    RichLog { color: #eee8f8; background: #090712; border: round #51416c; padding: 1 2; }
-    Label { color: #c7a8f3; text-style: bold; }
+    #code-open-path, #model-path { width: 1fr; min-width: 10; }
+    #browse-code-file, #browse-gguf { width: 9; min-width: 9; height: 3; margin: 0; padding: 0; color: #fff; background: #6841a4; border: round #b18af0; text-style: bold; }
+    RichLog { color: #eee8f8; background: #090712; border: round #51416c; padding: 1 2; scrollbar-color: #7650b8; }
+    Label { color: #c7a8f3; padding-top: 1; text-style: bold; }
     Static { color: #e7dff1; }
     ScrollBar { background: #171126; color: #9368d5; }
-    TabbedContent { background: #100d19; border: round #654a8c; }
-    Tab { background: #1b1428; color: #d5c8e8; }
-    Tab:hover { background: #34234c; color: #ffffff; }
-    Tab.-active { background: #6841a4; color: #ffffff; text-style: bold; }
-    TabPane { background: #100d19; padding: 1 2; }
-    #setup-card { background: #100d19; border: round #9368d5; padding: 1 2; }
-    #setup-title { color: #f5efff; }
-    #setup-subtitle { color: #bca9d4; }
+    #project-files, #model-list, #terminal-output, #history-log, #agent-log { height: 1fr; }
+    #agent-task { margin-bottom: 1; }
+    #api-view { height: 1fr; }
+    #api-manage-scroll, #api-setup-scroll { height: 1fr; width: 100%; padding: 0 1; }
+    #api-manage-scroll Input, #api-manage-scroll Select, #api-manage-scroll Button, #api-setup-scroll Input, #api-setup-scroll Select, #api-setup-scroll Button { width: 100%; }
+    #manage-api-actions { width: 100%; height: auto; }
+    #manage-api-actions Button { width: 100%; }
+    #setup-card { width: 92%; max-width: 108; height: 92%; border: round #9368d5; background: #100d19; padding: 1 2; }
+    #setup-title { color: #f5efff; text-style: bold; text-align: center; padding: 1; }
+    #setup-subtitle { color: #bca9d4; text-align: center; padding-bottom: 1; }
     .field-label { color: #c7a8f3; }
-    #setup-status { color: #c9f8e9; border-top: solid #3b9c7d; }
-    ConfirmScreen { background: #080711ee; }
-    #confirm-box { background: #171126; border: round #9368d5; }
+    TabbedContent { height: 1fr; background: #100d19; border: round #654a8c; }
+    Tab { color: #d5c8e8; background: #1b1428; }
+    Tab:hover { color: #fff; background: #34234c; }
+    Tab.-active { color: #fff; background: #6841a4; text-style: bold; }
+    TabPane { padding: 1 2; background: #100d19; }
+    #setup-status { height: 3; color: #c9f8e9; padding: 1; border-top: solid #3b9c7d; }
+    ConfirmScreen { align: center middle; background: #080711ee; }
+    #confirm-box { width: 68; max-width: 90%; border: round #9368d5; background: #171126; padding: 2 3; }
     #project-files { border: round #3b9c7d; }
     #terminal-output { border: round #4f9bc1; }
     #history-log { border: round #9368d5; }
     #model-list { border: round #c59b55; }
     #agent-log { border: round #c18b53; }
-    #attachment-list { color: #f1d59d; background: #282116; border: round #a98749; }
-    #api-setup-scroll, #api-manage-scroll { width: 100%; }
-    #mobile-nav { width: 16; min-width: 13; height: 3; display: none; }
     #setup-card.mobile-setup { width: 100%; max-width: 100%; height: 100%; padding: 0 1; }
     #setup-card.mobile-setup TabPane { padding: 0 1; }
     #setup-card.mobile-setup Input, #setup-card.mobile-setup Select, #setup-card.mobile-setup Button { width: 100%; }
