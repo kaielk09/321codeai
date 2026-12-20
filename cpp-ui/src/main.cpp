@@ -53,7 +53,7 @@ std::vector<fs::path> find_models() {
 Element panel_title(const std::string& title, const std::string& subtitle) {
   return vbox({
     text(title) | bold | color(Color::RGB(205, 170, 255)),
-    text(subtitle) | color(Color::Gray50),
+    text(subtitle) | color(Color::Grey50),
     separator() | color(Color::RGB(105, 65, 155))
   });
 }
@@ -62,7 +62,6 @@ Element panel_title(const std::string& title, const std::string& subtitle) {
 int main() {
   auto screen = ScreenInteractive::Fullscreen();
   int selected_page = 0;
-  int selected_model = 0;
   bool confirm_delete = false;
   std::string status = "Ready • 321 Code AI";
   std::string provider = "OpenAI-compatible";
