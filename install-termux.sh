@@ -2,100 +2,65 @@
 set -Eeuo pipefail
 
 APP_HOME="$HOME/.local/share/321code"
-VENV="$APP_HOME/.venv"
 BIN_DIR="${PREFIX:?Termux PREFIX is not set}/bin"
 SCRIPT_PATH="$BIN_DIR/321"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 fail() {
   echo
-  echo "❌ Instalacja GUI 321 Code nie powiodła się."
+  echo "❌ Instalacja 321 Code nie powiodła się."
   echo "Sprawdź błąd powyżej i uruchom instalator ponownie."
   exit 1
 }
 trap fail ERR
 
 if [ -z "${TERMUX_VERSION:-}" ] && [ ! -d "/data/data/com.termux/files/usr" ]; then
-  echo "Ten instalator działa tylko w Termux na Androidzie."
+  echo "Ten instalator działa tylko w Termux."
   exit 1
 fi
 
-echo
-echo "╔════════════════════════════════════════════╗"
-echo "║       321 CODE • PEŁNE GUI TERMUX          ║"
-echo "╚════════════════════════════════════════════╝"
-echo
-echo "1/5 • Instalacja Pythona i pip..."
+echo "321 CODE • instalacja C++ UI"
 pkg update -y
-pkg install -y python python-pip
+pkg install -y git clang cmake make python python-pip
 
-echo
-echo "2/5 • Kopiowanie pełnej aplikacji..."
-mkdir -p "$APP_HOME" "$BIN_DIR"
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-for file in main.py mcp_integration.py api_client.py api_catalog.py api_catalog.json; do
-  if [ ! -f "$ROOT/$file" ]; then
-    echo "Brakuje pliku: $ROOT/$file"
-    exit 1
-  fi
-  cp "$ROOT/$file" "$APP_HOME/$file"
+mkdir -p "$APP_HOME" "$BIN_DIR" "$APP_HOME/source"
+cp -R "$ROOT/cpp-ui" "$APP_HOME/source/cpp-ui"
+for file in main.py api_client.py api_catalog.py api_catalog.json mcp_integration.py; do
+  [ -f "$ROOT/$file" ] && cp "$ROOT/$file" "$APP_HOME/source/$file"
 done
 
-echo
-echo "3/5 • Przygotowanie środowiska Python..."
-if [ ! -x "$VENV/bin/python" ]; then
-  rm -rf "$VENV"
-  python -m venv "$VENV"
-fi
-if ! "$VENV/bin/python" -m pip --version >/dev/null 2>&1; then
-  "$VENV/bin/python" -m ensurepip --upgrade
-fi
+echo "Przygotowanie backendu Python..."
+python -m venv "$APP_HOME/.venv"
+"$APP_HOME/.venv/bin/python" -m pip install --upgrade pip
+"$APP_HOME/.venv/bin/python" -m pip install "textual>=1.0,<2.0"
 
-echo
-echo "4/5 • Instalacja pełnego GUI (Textual)..."
-"$VENV/bin/python" -m pip install --upgrade pip
-"$VENV/bin/python" -m pip install "textual>=1.0,<2.0"
-"$VENV/bin/python" -m pip check
+echo "Budowanie interfejsu C++ (pierwsze budowanie pobiera FTXUI)..."
+cmake -S "$APP_HOME/source/cpp-ui" -B "$APP_HOME/build" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$APP_HOME/build" --config Release -j "$(nproc)"
 
-echo
-echo "5/5 • Tworzenie komendy 321..."
 cat > "$SCRIPT_PATH" <<'WRAPPER'
 #!/data/data/com.termux/files/usr/bin/bash
 set -Eeuo pipefail
-
 APP_HOME="$HOME/.local/share/321code"
-SELF="${PREFIX:?Termux PREFIX is not set}/bin/321"
 ACTION="${1:-}"
 ACTION="$(printf '%s' "$ACTION" | tr '[:upper:]' '[:lower:]')"
-
 if [ "$ACTION" = "uninstall" ]; then
-  rm -f "$SELF"
+  rm -f "${PREFIX:?}/bin/321"
   rm -rf "$APP_HOME"
-  echo "321 Code został odinstalowany."
+  echo "321 Code odinstalowany."
   exit 0
 fi
-
 if [ "$ACTION" != "code" ]; then
-  echo "Użycie: 321 CODE"
-  echo "Odinstalowanie: 321 uninstall"
+  echo "Użycie: 321 CODE | 321 uninstall"
   exit 2
 fi
-
-shift
-if [ ! -x "$APP_HOME/.venv/bin/python" ] || [ ! -f "$APP_HOME/main.py" ]; then
-  echo "Brakuje pełnej instalacji GUI. Uruchom ponownie instalator."
-  exit 1
-fi
-cd "$APP_HOME"
-exec "$APP_HOME/.venv/bin/python" "$APP_HOME/main.py" CODE --tui "$@"
+exec "$APP_HOME/build/321-code-ui"
 WRAPPER
 chmod 755 "$SCRIPT_PATH"
+trap - ERR
 
 echo
-echo "✅ Pełne GUI zostało zainstalowane."
-echo "ℹ️ Roblox Studio MCP jest dostępne w instalacji Windows. Termux nie instaluje SDK MCP z powodu niezgodności zależności pydantic-core z Androidem."
+echo "✅ Zbudowano i zainstalowano C++ UI."
 echo "Uruchom: 321 CODE"
-echo "Odinstalowanie: 321 uninstall"
-echo
-hash -r
-trap - ERR
+echo "Uwaga: C++ UI jest jeszcze szkieletem; integracja czatu i konfiguracji z backendem Python nie jest ukończona."
 "$SCRIPT_PATH" CODE
