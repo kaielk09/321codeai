@@ -68,7 +68,8 @@ Instalator kopiuje aplikację do `~/.local/share/321code`, tworzy prywatne środ
 - 🧩 Edytor kodu.
 - 📁 Przeglądanie plików projektu.
 - 🖥️ Terminal i diagnostyka środowiska.
-- 🔌 Opcjonalna integracja MCP.
+- 🎮 Opcjonalna integracja z wbudowanym Roblox Studio MCP — odczyt i edycja projektu, narzędzia Studio; każda operacja wymaga zatwierdzenia.
+- 📱 Mobilny układ Termux: menu rozwijane, pełna szerokość czatu i wielowierszowe pole wiadomości.
 
 ## Połączenia API
 
@@ -84,13 +85,18 @@ Dla innego dostawcy sprawdź, czy oferuje protokół OpenAI-compatible. Jeśli u
 ## Modele i ograniczenia
 
 - **Windows:** lokalny plik GGUF może być uruchamiany przez llama.cpp CPU. Automatyczny dobór CUDA/GPU nie jest jeszcze dostępny.
-- **Termux:** domyślnie uruchamia tryb mobilny oparty na zwykłym terminalowym wpisywaniu tekstu. Obsługuje czat API, zmianę dostawcy/modelu i lokalną historię rozmów. Lokalny silnik GGUF nie jest obecnie obsługiwany w tej wersji.
+- **Termux:** uruchamia pełny interfejs Textual w układzie mobilnym. Czat używa wielowierszowego pola tekstowego i przycisku wysyłania. Lokalny silnik GGUF nie jest obecnie obsługiwany w tej wersji.
+- **Roblox Studio MCP:** opcjonalne, działa na Windows na tym samym komputerze co Roblox Studio. Na Androidzie/Termux nie połączy się z lokalnym Studio.
 - Klucz API jest wymagany tylko wtedy, gdy wybrana usługa API go wymaga. Lokalny model na Windows nie potrzebuje klucza API.
 - W Termux może być potrzebne polecenie termux-setup-storage, aby uzyskać dostęp do plików telefonu.
 
 ## Bezpieczeństwo
 
-Agent przygotowuje propozycje zmian i wymaga zatwierdzenia. Nie uruchamia wygenerowanego kodu automatycznie. Łącz się wyłącznie z zaufanymi serwerami MCP.
+Agent przygotowuje propozycje zmian i wymaga zatwierdzenia. Nie uruchamia wygenerowanego kodu automatycznie. Integracja Roblox Studio używa oficjalnego, wbudowanego serwera Studio przez lokalne stdio. Aby ją włączyć, najpierw w Roblox Studio wybierz Assistant → … → Manage MCP Servers → Enable Studio as MCP server. Następnie w 321 Code otwórz zakładkę Roblox Studio i kliknij Połącz. Jeśli biblioteka klienta MCP nie jest zainstalowana, wykonaj w CMD:
+~~~cmd
+%LOCALAPPDATA%\\321Code\\runtime\\Scripts\\python.exe -m pip install "mcp>=1.2,<2"
+~~~
+MCP jest dodatkiem: zwykły czat, edytor i agent działają bez niego. Po połączeniu model może zaproponować wywołanie narzędzia Roblox; każda operacja wymaga osobnego zatwierdzenia. Automatyczne wywoływanie narzędzi MCP obsługują obecnie połączenia OpenAI-compatible z funkcją tool calling. Nie wysyłaj poleceń, których skutków nie rozumiesz.
 
 
 ## Katalog dostawców API
