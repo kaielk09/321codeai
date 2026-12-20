@@ -138,7 +138,8 @@ int main() {
     }) | flex | border | color(Color::RGB(115, 75, 170));
   });
 
-  auto root = Renderer(nav_box, content, [&] {
+  auto root = Container::Horizontal({nav_box, content});
+  root = Renderer(root, [&] {
     return hbox({nav_box->Render(), content->Render()}) |
       bgcolor(Color::RGB(17, 12, 25)) | color(Color::White) | flex;
   });
