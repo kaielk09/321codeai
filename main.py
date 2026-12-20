@@ -1937,6 +1937,32 @@ class MainApp(App):
         self.push_screen(MainScreen(self.config))
 
 
+
+def prepare_windows_console() -> None:
+    """Prepare classic CMD/Windows Terminal for the full-color Textual interface."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        kernel32.SetConsoleTitleW("321 Code AI  |  Workspace")
+        kernel32.SetConsoleCP(65001)
+        kernel32.SetConsoleOutputCP(65001)
+        for handle_id in (-10, -11, -12):
+            handle = kernel32.GetStdHandle(handle_id)
+            mode = ctypes.c_uint()
+            if handle and handle != ctypes.c_void_p(-1).value and kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+                # ENABLE_VIRTUAL_TERMINAL_PROCESSING keeps Textual colors and terminal controls working in CMD.
+                kernel32.SetConsoleMode(handle, mode.value | 0x0004)
+    except Exception:
+        pass
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        try:
+            if hasattr(stream, "reconfigure"):
+                stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
 def main():
     parser = argparse.ArgumentParser(prog="321", description="321 Code — środowisko AI w Windows CMD i terminalach Linux/Termux")
     parser.add_argument("command", nargs="?", help="wpisz CODE, aby uruchomić środowisko")
@@ -1966,7 +1992,7 @@ def main():
         from termux_mode import run_plain_mode
         run_plain_mode()
         return
-    MainApp().run()
+    prepare_windows_console()\n    MainApp().run()
 
 
 if __name__ == "__main__":
