@@ -31,6 +31,9 @@ Write-Host "[3/4] Tworzę komendy CMD..." -ForegroundColor Green
 $q = [char]34
 $nl = [Environment]::NewLine
 $shim = "@echo off" + $nl +
+        "chcp 65001 >nul" + $nl +
+        "title 321 Code AI - Workspace" + $nl +
+        "set PYTHONUTF8=1" + $nl +
         "if /I " + $q + "%~1" + $q + "=="+ $q + "UNINSTALL" + $q + " goto uninstall" + $nl +
         "if /I " + $q + "%~1" + $q + "=="+ $q + "CODE" + $q + " shift" + $nl +
         $q + $runtimePython + $q + " -m main %*" + $nl +
