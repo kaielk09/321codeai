@@ -21,7 +21,7 @@ Aby odinstalować:
 321 uninstall
 ~~~
 
-Instalator tworzy prywatne środowisko Pythona i dodaje komendę do PATH użytkownika. Nie uruchamia aplikacji automatycznie.
+Instalator tworzy prywatne środowisko Pythona, instaluje klienta MCP dla Roblox Studio i dodaje komendę do PATH użytkownika. Nie uruchamia aplikacji automatycznie.
 
 ## Android Termux
 
@@ -49,7 +49,7 @@ Odinstalowanie:
 321 uninstall
 ~~~
 
-Instalator kopiuje aplikację do `~/.local/share/321code`, tworzy prywatne środowisko Pythona z Textual i dodaje komendę `321` do `$PREFIX/bin`. Po instalacji uruchamia pełne GUI automatycznie.
+Instalator kopiuje aplikację do `~/.local/share/321code`, tworzy prywatne środowisko Pythona z Textual i dodaje komendę `321` do `$PREFIX/bin`. Nie instaluje pakietu MCP w Termux, ponieważ jego zależność `pydantic-core` wymaga kompilacji Rust, która nie jest obecnie obsługiwana w standardowym środowisku instalatora Android. Połączenie Roblox Studio MCP jest przeznaczone dla Windows, gdzie Studio działa lokalnie.
 
 ## Polecenia
 
