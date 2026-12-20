@@ -1402,7 +1402,7 @@ class MainScreen(Screen):
                 ) from first_error
 
     async def request_connected_model_with_roblox_tools(self, messages: list[dict], tools: list[dict]) -> str:
-        """Run an optional OpenAI-compatible MCP tool loop with approval for every Studio action."""
+        """Run only Roblox Studio MCP tools through compatible APIs, approving each action first."""
         args = (
             self.config["base_url"], self.config["model"], self.config.get("api_key", ""),
             messages, self.config.get("api_provider", "openai-compatible")
