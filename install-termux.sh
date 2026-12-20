@@ -4,12 +4,12 @@ set -Eeuo pipefail
 APP_HOME="$HOME/.local/share/321code"
 BIN_DIR="${PREFIX:?Termux PREFIX is not set}/bin"
 SCRIPT_PATH="$BIN_DIR/321"
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+RELEASE_URL="https://github.com/kaielk09/321codeai/releases/download/termux-latest/321-code-ui-aarch64.tar.gz"
 
 fail() {
   echo
   echo "❌ Instalacja 321 Code nie powiodła się."
-  echo "Sprawdź błąd powyżej i uruchom instalator ponownie."
+  echo "Sprawdź komunikat powyżej."
   exit 1
 }
 trap fail ERR
@@ -19,24 +19,29 @@ if [ -z "${TERMUX_VERSION:-}" ] && [ ! -d "/data/data/com.termux/files/usr" ]; t
   exit 1
 fi
 
-echo "321 CODE • instalacja C++ UI"
+if [ "$(uname -m)" != "aarch64" ]; then
+  echo "Ten build jest przeznaczony dla Androida ARM64 (aarch64)."
+  exit 1
+fi
+
+echo "321 CODE • instalacja gotowego builda C++ z GitHub Actions"
 pkg update -y
-pkg install -y git clang cmake make python python-pip
+pkg install -y curl tar
 
-mkdir -p "$APP_HOME" "$BIN_DIR" "$APP_HOME/source"
-cp -R "$ROOT/cpp-ui" "$APP_HOME/source/cpp-ui"
-for file in main.py api_client.py api_catalog.py api_catalog.json mcp_integration.py; do
-  [ -f "$ROOT/$file" ] && cp "$ROOT/$file" "$APP_HOME/source/$file"
-done
+mkdir -p "$APP_HOME/bin" "$BIN_DIR"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
 
-echo "Przygotowanie backendu Python..."
-python -m venv "$APP_HOME/.venv"
-"$APP_HOME/.venv/bin/python" -m pip install --upgrade pip
-"$APP_HOME/.venv/bin/python" -m pip install "textual>=1.0,<2.0"
+echo "Pobieranie gotowego pliku wykonywalnego..."
+curl -fL --retry 3 "$RELEASE_URL" -o "$tmp/321-code-ui.tar.gz"
+tar -xzf "$tmp/321-code-ui.tar.gz" -C "$tmp"
 
-echo "Budowanie interfejsu C++ (pierwsze budowanie pobiera FTXUI)..."
-cmake -S "$APP_HOME/source/cpp-ui" -B "$APP_HOME/build" -DCMAKE_BUILD_TYPE=Release
-cmake --build "$APP_HOME/build" --config Release -j "$(nproc)"
+if [ ! -x "$tmp/321-code-ui" ]; then
+  echo "Archiwum nie zawiera pliku 321-code-ui."
+  exit 1
+fi
+
+install -m 755 "$tmp/321-code-ui" "$APP_HOME/bin/321-code-ui"
 
 cat > "$SCRIPT_PATH" <<'WRAPPER'
 #!/data/data/com.termux/files/usr/bin/bash
@@ -54,13 +59,13 @@ if [ "$ACTION" != "code" ]; then
   echo "Użycie: 321 CODE | 321 uninstall"
   exit 2
 fi
-exec "$APP_HOME/build/321-code-ui"
+exec "$APP_HOME/bin/321-code-ui"
 WRAPPER
 chmod 755 "$SCRIPT_PATH"
 trap - ERR
 
 echo
-echo "✅ Zbudowano i zainstalowano C++ UI."
+echo "✅ Pobrano i zainstalowano gotowy build C++."
+echo "Na telefonie nie jest uruchamiany CMake ani kompilator."
 echo "Uruchom: 321 CODE"
-echo "Uwaga: C++ UI jest jeszcze szkieletem; integracja czatu i konfiguracji z backendem Python nie jest ukończona."
 "$SCRIPT_PATH" CODE
