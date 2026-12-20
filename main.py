@@ -1992,7 +1992,8 @@ def main():
         from termux_mode import run_plain_mode
         run_plain_mode()
         return
-    prepare_windows_console()\n    MainApp().run()
+    prepare_windows_console()
+    MainApp().run()
 
 
 if __name__ == "__main__":
