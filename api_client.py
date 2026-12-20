@@ -52,12 +52,24 @@ def _text(value):
         return "\n".join(out)
     return str(value or "")
 
-def api_chat(base_url, model, api_key, messages, provider="openai-compatible", timeout=180, retries=2):
+def api_chat(base_url, model, api_key, messages, provider="openai-compatible", timeout=180, retries=2, tools=None, return_raw=False):
     provider=(provider or "openai-compatible").strip().lower().replace("_","-")
     base=base_url.strip().rstrip("/")
     if not base or not model: raise RuntimeError("Podaj Base URL i nazwę modelu.")
-    msgs=[{"role":m.get("role","user"),"content":_text(m.get("content",""))}
-          for m in messages if m.get("role") in ("system","user","assistant")]
+    msgs=[]
+    for message in messages:
+        role=message.get("role","user")
+        if role not in ("system","user","assistant","tool"):
+            continue
+        row={"role":role,"content":_text(message.get("content",""))}
+        if role=="assistant" and message.get("tool_calls"):
+            row["tool_calls"]=message["tool_calls"]
+        if role=="tool":
+            row["tool_call_id"]=message.get("tool_call_id","")
+            if message.get("name"):
+                row["name"]=message["name"]
+        msgs.append(row)
+    tool_calls=[]
     if provider in ("anthropic","claude"):
         url=base if base.endswith("/messages") else base+("/messages" if base.endswith("/v1") else "/v1/messages")
         system="\n\n".join(m["content"] for m in msgs if m["role"]=="system")
@@ -96,10 +108,19 @@ def api_chat(base_url, model, api_key, messages, provider="openai-compatible", t
         # Mistral, Fireworks, vLLM, llama.cpp and custom gateways.
         url=base if base.endswith("/chat/completions") else base+"/chat/completions"
         headers={"Authorization":"Bearer "+api_key} if api_key else {}
-        data=_post(url,{"model":model,"messages":msgs,"temperature":0.4},headers,timeout,retries)
+        payload={"model":model,"messages":msgs,"temperature":0.3}
+        if tools and provider not in ("aihorde","ai-horde"):
+            payload["tools"]=tools
+            payload["tool_choice"]="auto"
+        data=_post(url,payload,headers,timeout,retries)
         choices=data.get("choices") or []
-        content=_text(choices[0].get("message",{}).get("content","")) if choices else ""
-    if not content.strip(): raise RuntimeError("API nie zwróciło tekstowej odpowiedzi. Sprawdź model i protokół.")
+        assistant_message=choices[0].get("message",{}) if choices else {}
+        content=_text(assistant_message.get("content",""))
+        tool_calls=assistant_message.get("tool_calls") or []
+    if not content.strip() and not tool_calls:
+        raise RuntimeError("API nie zwróciło tekstowej odpowiedzi. Sprawdź model i protokół.")
+    if return_raw:
+        return {"content":content,"tool_calls":tool_calls}
     return content
 
 def check_api(base_url, model, api_key, provider="openai-compatible"):
