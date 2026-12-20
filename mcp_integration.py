@@ -1,4 +1,4 @@
-"""Optional Model Context Protocol (MCP) client for 321 Code.
+"""Optional Roblox Studio Model Context Protocol client for 321 Code.
 
 MCP is an add-on: importing 321 Code does not require the MCP package.
 Server processes are started only after an explicit connect request.
@@ -28,7 +28,7 @@ class MCPError(RuntimeError):
 
 
 class MCPManager:
-    """Manage optional stdio and Streamable HTTP MCP server connections."""
+    """Manage the optional local Roblox Studio MCP stdio connection."""
 
     def __init__(self) -> None:
         self.connections: dict[str, MCPConnection] = {}
@@ -85,68 +85,6 @@ class MCPManager:
         except Exception as exc:
             await stack.aclose()
             raise MCPError(f"Nie udało się połączyć z serwerem MCP '{name}': {exc}") from exc
-
-    async def connect_http(
-        self, name: str, url: str, headers: dict[str, str] | None = None,
-        timeout: float = 20,
-    ) -> list[dict]:
-        name = name.strip()
-        url = url.strip()
-        if not name or not url.startswith(("http://", "https://")):
-            raise MCPError("Podaj nazwę serwera i prawidłowy adres HTTP/HTTPS.")
-        try:
-            from mcp import ClientSession
-            from mcp.client.streamable_http import streamablehttp_client
-        except ImportError as exc:
-            raise MCPError("Brakuje dodatku MCP. Zainstaluj zależności: pip install 'mcp>=1.2,<2'.") from exc
-
-        await self.disconnect(name)
-        stack = AsyncExitStack()
-        try:
-            read_stream, write_stream, _ = await asyncio.wait_for(
-                stack.enter_async_context(streamablehttp_client(url, headers=headers or {})),
-                timeout=timeout,
-            )
-            session = await stack.enter_async_context(ClientSession(read_stream, write_stream))
-            await asyncio.wait_for(session.initialize(), timeout=timeout)
-            result = await asyncio.wait_for(session.list_tools(), timeout=timeout)
-            tools = list(result.tools)
-            self.connections[name] = MCPConnection(name, "http", session, stack, tools)
-            return [self._tool_schema(tool, name) for tool in tools]
-        except Exception as exc:
-            await stack.aclose()
-            raise MCPError(f"Nie udało się połączyć z serwerem MCP '{name}': {exc}") from exc
-
-    async def connect_config(self, config: dict, timeout: float = 20) -> dict[str, list[dict]]:
-        """Connect servers from a standard mcpServers JSON configuration."""
-        if not isinstance(config, dict):
-            raise MCPError("Główny element konfiguracji MCP musi być obiektem JSON.")
-        servers = config.get("mcpServers", config.get("servers"))
-        if not isinstance(servers, dict) or not servers:
-            raise MCPError("JSON musi zawierać niepusty obiekt 'mcpServers'.")
-        connected: dict[str, list[dict]] = {}
-        for name, spec in servers.items():
-            if not isinstance(name, str) or not name.strip() or not isinstance(spec, dict):
-                raise MCPError("Każdy serwer musi mieć nazwę i konfigurację będącą obiektem JSON.")
-            if isinstance(spec.get("url"), str):
-                connected[name] = await self.connect_http(
-                    name, spec["url"], headers=spec.get("headers") or {}, timeout=timeout
-                )
-            elif isinstance(spec.get("command"), str):
-                args = spec.get("args") or []
-                env = spec.get("env") or {}
-                if not isinstance(args, list) or not all(isinstance(item, str) for item in args):
-                    raise MCPError(f"Serwer '{name}': 'args' musi być tablicą tekstów.")
-                if not isinstance(env, dict) or not all(
-                    isinstance(key, str) and isinstance(value, str) for key, value in env.items()
-                ):
-                    raise MCPError(f"Serwer '{name}': 'env' musi być obiektem tekstów.")
-                connected[name] = await self.connect_stdio(
-                    name, spec["command"], args=args, env=env, timeout=timeout
-                )
-            else:
-                raise MCPError(f"Serwer '{name}' musi mieć pole 'command' albo 'url'.")
-        return connected
 
     def get_tool_definitions(self) -> list[dict]:
         definitions = []
