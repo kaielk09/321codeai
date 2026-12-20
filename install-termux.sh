@@ -51,9 +51,9 @@ if ! "$VENV/bin/python" -m pip --version >/dev/null 2>&1; then
 fi
 
 echo
-echo "4/5 • Instalacja biblioteki pełnego GUI (Textual)..."
+echo "4/5 • Instalacja GUI i MCP (Textual + Model Context Protocol)..."
 "$VENV/bin/python" -m pip install --upgrade pip
-"$VENV/bin/python" -m pip install "textual>=1.0,<2.0"
+"$VENV/bin/python" -m pip install "textual>=1.0,<2.0" "mcp>=1.2,<2"
 "$VENV/bin/python" -m pip check
 
 echo
