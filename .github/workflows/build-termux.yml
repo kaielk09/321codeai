@@ -1,0 +1,54 @@
+name: Build 321 Code for Termux (Android ARM64)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "cpp-ui/**"
+      - ".github/workflows/build-termux.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-arm64:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK
+        run: sdkmanager "ndk;27.2.12479018"
+
+      - name: Configure Android ARM64 build
+        run: |
+          cmake -S cpp-ui -B build-termux \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/27.2.12479018/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-24 \
+            -DANDROID_STL=c++_static
+
+      - name: Compile on GitHub Actions
+        run: cmake --build build-termux --config Release --parallel 2
+
+      - name: Package executable
+        run: |
+          mkdir -p package
+          install -m 755 build-termux/321-code-ui package/321-code-ui
+          tar -czf 321-code-ui-aarch64.tar.gz -C package 321-code-ui
+
+      - name: Publish latest Termux build
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: termux-latest
+          name: 321 Code - latest Termux build
+          prerelease: true
+          make_latest: false
+          files: 321-code-ui-aarch64.tar.gz
+          fail_on_unmatched_files: true
+          overwrite_files: true
