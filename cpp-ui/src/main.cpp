@@ -115,12 +115,17 @@ int main() {
         if (models.empty()) {
           body.push_back(text("No local model files found."));
         } else {
-          body.push_back(text("Select a model in the next implementation step:"));
-          for (std::size_t i = 0; i < models.size(); ++i)
-            body.push_back(text(std::string(i == static_cast<std::size_t>(selected_model) ? "> " : "  ") +
-                                models[i].filename().string()));
-          body.push_back(text(confirm_delete ? "Confirmation required before deletion." :
-                              "Deletion is disabled until the safe confirmation flow is connected."));
+          body.push_back(text("UP/DOWN: select • ENTER: request deletion • Y: confirm • N: cancel"));
+          for (std::size_t i = 0; i < models.size(); ++i) {
+            const auto marker = i == static_cast<std::size_t>(selected_model) ? "> " : "  ";
+            body.push_back(text(marker + models[i].filename().string() +
+                                (i == static_cast<std::size_t>(selected_model) ? "  [SELECTED]" : "")));
+            if (i == static_cast<std::size_t>(selected_model))
+              body.push_back(text(models[i].string()) | dim);
+          }
+          body.push_back(text(confirm_delete
+              ? "DELETE THIS FILE? Press Y to permanently delete, N to cancel."
+              : "No file is changed until you press ENTER and then Y."));
         }
         break;
       }
@@ -159,9 +164,42 @@ int main() {
       if (count) selected_model = std::min(static_cast<int>(count) - 1, selected_model + 1);
       return true;
     }
-    if (event == Event::Character('c') && selected_page == 7) {
-      confirm_delete = !confirm_delete;
-      status = "Delete confirmation toggle is a UI placeholder; no files were changed.";
+    if (event == Event::Return && selected_page == 7) {
+      const auto models = find_models();
+      if (models.empty()) { status = "No local model files to delete."; return true; }
+      selected_model = std::clamp(selected_model, 0, static_cast<int>(models.size()) - 1);
+      confirm_delete = true;
+      status = "Deletion pending confirmation. Press Y to confirm or N to cancel.";
+      return true;
+    }
+    if ((event == Event::Character('n') || event == Event::Character('N')) &&
+        selected_page == 7 && confirm_delete) {
+      confirm_delete = false;
+      status = "Deletion cancelled. No files were changed.";
+      return true;
+    }
+    if ((event == Event::Character('y') || event == Event::Character('Y')) &&
+        selected_page == 7 && confirm_delete) {
+      confirm_delete = false;
+      const auto models = find_models();
+      if (models.empty() || selected_model < 0 ||
+          selected_model >= static_cast<int>(models.size())) {
+        status = "Model list changed. Refresh the screen and try again.";
+        return true;
+      }
+      const fs::path root = fs::weakly_canonical(fs::path(data_dir()) / "models");
+      const fs::path target = fs::weakly_canonical(models[static_cast<std::size_t>(selected_model)]);
+      const auto relative = target.lexically_relative(root);
+      if (relative.empty() || relative.native().starts_with("..") ||
+          !fs::is_regular_file(target) || fs::is_symlink(models[static_cast<std::size_t>(selected_model)])) {
+        status = "Blocked: model path is outside the managed models folder.";
+        return true;
+      }
+      std::error_code ec;
+      const bool removed = fs::remove(target, ec);
+      status = removed && !ec ? "Model file deleted: " + target.filename().string()
+                              : "Could not delete model: " + ec.message();
+      selected_model = 0;
       return true;
     }
     return false;
