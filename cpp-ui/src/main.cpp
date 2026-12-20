@@ -190,7 +190,7 @@ int main() {
       const fs::path root = fs::weakly_canonical(fs::path(data_dir()) / "models");
       const fs::path target = fs::weakly_canonical(models[static_cast<std::size_t>(selected_model)]);
       const auto relative = target.lexically_relative(root);
-      if (relative.empty() || relative.native().starts_with("..") ||
+      if (relative.empty() || relative.generic_string().starts_with("..") ||
           !fs::is_regular_file(target) || fs::is_symlink(models[static_cast<std::size_t>(selected_model)])) {
         status = "Blocked: model path is outside the managed models folder.";
         return true;
