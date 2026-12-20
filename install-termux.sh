@@ -91,7 +91,8 @@ WRAPPER
 chmod 755 "$SCRIPT_PATH"
 
 echo
-echo "✅ Pełne GUI zostało zainstalowane."\necho "ℹ️ Roblox Studio MCP działa na Windows; Termux nie instaluje SDK MCP, ponieważ jego zależność pydantic-core nie ma zgodnego gotowego pakietu Android."
+echo "✅ Pełne GUI zostało zainstalowane."
+echo "ℹ️ Roblox Studio MCP jest dostępne w instalacji Windows. Termux nie instaluje SDK MCP z powodu niezgodności zależności pydantic-core z Androidem."
 echo "Uruchom: 321 CODE"
 echo "Odinstalowanie: 321 uninstall"
 echo
