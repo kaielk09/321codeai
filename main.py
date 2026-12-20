@@ -878,7 +878,7 @@ class MainScreen(Screen):
                     ("Czat", "chat-view"), ("Agent", "agent-view"), ("Edytor", "code-view"),
                     ("Projekty", "projects-view"), ("Modele", "models-view"), ("API", "api-view"),
                     ("Terminal", "terminal-view"), ("Ustawienia", "settings-view"),
-                    ("Historia", "history-view"), ("MCP", "mcp-view"),
+                    ("Historia", "history-view"), ("Roblox Studio", "roblox-view"),
                 ], prompt="MENU", id="mobile-nav")
                 source_label = "LOKALNY" if self.config.get("source") in ("local", "huggingface") else "API"
                 yield Static(f"●  {source_label}  •  {model_display_name(self.config)[:28]}", id="connection-status")
@@ -895,7 +895,7 @@ class MainScreen(Screen):
                     yield Button("⌘  Terminal", id="nav-terminal", classes="nav-button")
                     yield Button("⚙  Ustawienia", id="nav-settings", classes="nav-button")
                     yield Button("☷  Historia", id="nav-history", classes="nav-button")
-                    yield Button("🔌  MCP / Roblox", id="nav-mcp", classes="nav-button")
+                    yield Button("▣  Roblox Studio", id="nav-roblox", classes="nav-button")
                     yield Static("321 CODE  •  AI IDE", id="side-footer")
                 with Vertical(id="content-area"):
                     with ContentSwitcher(initial="chat-view", id="workspace"):
@@ -911,7 +911,7 @@ class MainScreen(Screen):
                                     yield Button("Wyczyść pliki", id="clear-attachments")
                                     yield Button("Nowy czat", id="clear-chat")
                                 with Horizontal(id="chat-input-row"):
-                                    yield Input(placeholder="Napisz, co mam wyjaśnić, stworzyć lub naprawić…", id="chat-input")
+                                    yield TextArea(placeholder="Napisz wiadomość…\nMożesz pisać w kilku liniach. Użyj przycisku WYŚLIJ.", id="chat-input", soft_wrap=True)
                                     yield Button("WYŚLIJ ↗", id="send-chat", variant="primary")
                                 yield Static("Załączone pliki są używane do analizy. Wygenerowany kod nie jest uruchamiany automatycznie.", classes="hint")
                         with Vertical(id="agent-view"):
@@ -1001,45 +1001,33 @@ class MainScreen(Screen):
                             yield Static("HISTORIA CZATÓW", classes="hero")
                             yield Static("Historia jest zapisywana lokalnie. Zachowywanych jest maksymalnie 80 ostatnich wiadomości.")
                             yield RichLog(id="history-log", wrap=True, markup=True)
-                        with Vertical(id="mcp-view"):
-                            yield Static("MCP • DODATEK 321 CODE", classes="hero")
-                            yield Static("Opcjonalne połączenia z serwerami MCP. Szczególnie przydatne do narzędzi Roblox Studio, ale możesz dodać też inne serwery.", classes="hint")
-                            yield Label("Plik konfiguracji JSON (format mcpServers)")
-                            yield Input(value=str(APP_DIR / "mcp_servers.json"), id="mcp-config-path")
-                            yield Button("WCZYTAJ JSON I POŁĄCZ SERWERY", id="mcp-load-json", variant="primary")
-                            yield Label("Lub dodaj pojedynczy serwer ręcznie")
-                            yield Label("Nazwa połączenia")
-                            yield Input(placeholder="Roblox Studio", id="mcp-name")
-                            yield Label("Transport: stdio lub http")
-                            yield Input(value="stdio", placeholder="stdio / http", id="mcp-transport")
-                            yield Label("Komenda serwera (stdio)")
-                            yield Input(placeholder="npx / python / node", id="mcp-command")
-                            yield Label("Argumenty komendy jako JSON (stdio)")
-                            yield Input(placeholder='["-y", "nazwa-pakietu-mcp"]', id="mcp-args")
-                            yield Label("Adres serwera (HTTP)")
-                            yield Input(placeholder="http://127.0.0.1:3000/mcp", id="mcp-url")
+                        with Vertical(id="roblox-view"):
+                            yield Static("ROBLOX STUDIO • OPCJONALNA INTEGRACJA", classes="hero")
+                            yield Static("Połącz 321 Code z wbudowanym serwerem Roblox Studio. MCP nie jest wymagany do zwykłego czatu, edytora ani pracy nad plikami.", classes="subhero")
+                            yield Static("W Roblox Studio włącz: Assistant → … → Manage MCP Servers → Enable Studio as MCP server.", classes="hint")
+                            yield Static("Połączenie działa na Windows z lokalnym Roblox Studio. Na Androidzie/Termux ta funkcja jest niedostępna.", id="roblox-platform-note", classes="hint")
                             with Horizontal():
-                                yield Button("POŁĄCZ I POBIERZ NARZĘDZIA", id="mcp-connect", variant="primary")
-                                yield Button("ROZŁĄCZ", id="mcp-disconnect")
-                            yield RichLog(id="mcp-log", wrap=True, markup=True)
-                            yield Static("Bezpieczeństwo: połączenie nie uruchamia automatycznie narzędzi. Sprawdź serwer i jego uprawnienia przed użyciem.", classes="hint")
+                                yield Button("POŁĄCZ ROBLOX STUDIO", id="roblox-connect", variant="primary")
+                                yield Button("ROZŁĄCZ", id="roblox-disconnect")
+                            yield Static("Status: rozłączono", id="roblox-status")
+                            yield RichLog(id="roblox-log", wrap=True, markup=True)
+                            yield Static("Każde polecenie wysłane do Studio wymaga osobnego zatwierdzenia. Połączenie jest opcjonalne.", classes="hint")
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         self.run_worker(self.handle_input_submitted(event), name="input-submitted", exclusive=False)
 
     async def handle_input_submitted(self, event: Input.Submitted) -> None:
-        if event.input.id == "chat-input":
-            await self.send_chat()
-        elif event.input.id == "terminal-command":
+        if event.input.id == "terminal-command":
             await self.run_command()
 
     def update_mobile_layout(self, width: int) -> None:
-        mobile = width < 92
+        mobile = bool(os.getenv('TERMUX_VERSION')) or width < 108
         try:
             self.query_one("#sidebar").styles.display = "none" if mobile else "block"
             self.query_one("#mobile-nav").styles.display = "block" if mobile else "none"
             self.query_one("#connection-status").styles.display = "none" if mobile else "block"
             self.query_one("#content-area").styles.padding_left = 0 if mobile else 1
+            self.query_one("#chat-input", TextArea).styles.height = 5 if mobile else 3
         except Exception:
             pass
 
@@ -1116,68 +1104,36 @@ class MainScreen(Screen):
                     log.write("… listing limited to 250 entries")
                     return
 
-    async def load_mcp_json(self):
-        log = self.query_one("#mcp-log", RichLog)
-        path_text = self.query_one("#mcp-config-path", Input).value.strip()
-        if not path_text:
-            self.notify("Wskaż plik mcp_servers.json.", severity="warning")
+    async def connect_roblox_studio(self):
+        log = self.query_one("#roblox-log", RichLog)
+        if os.name != "nt":
+            self.notify("Roblox Studio MCP działa lokalnie na Windows. Uruchom tę integrację w 321 Code na komputerze z Roblox Studio.", severity="warning", timeout=10)
             return
-        path = Path(path_text).expanduser()
+        local_app_data = os.getenv("LOCALAPPDATA")
+        mcp_batch = Path(local_app_data or "") / "Roblox" / "mcp.bat"
+        if not local_app_data or not mcp_batch.is_file():
+            self.notify("Nie znaleziono Roblox Studio MCP. Zaktualizuj Studio i włącz jego wbudowany serwer MCP.", severity="error", timeout=12)
+            log.write("[bold red]Nie znaleziono:[/] " + str(mcp_batch))
+            return
         try:
-            if not path.is_file():
-                raise MCPError(f"Nie znaleziono pliku JSON: {path}")
-            try:
-                config = json.loads(path.read_text(encoding="utf-8"))
-            except json.JSONDecodeError as exc:
-                raise MCPError(f"Błąd JSON w wierszu {exc.lineno}, kolumna {exc.colno}: {exc.msg}") from exc
-            log.write(f"[bold #d8b8ff]WCZYTANO KONFIGURACJĘ:[/] {path}")
-            connected = await self.mcp_manager.connect_config(config)
-            for name, tools in connected.items():
-                log.write(f"[bold #b9f28b]POŁĄCZONO:[/] {name} • narzędzia: {len(tools)}")
-                for item in tools:
-                    function = item["function"]
-                    log.write(f"[#d8b8ff]{function['name']}[/] — {function.get('description','')}")
-            self.notify(f"Połączono serwery MCP: {len(connected)}")
-        except Exception as exc:
-            log.write(f"[bold red]BŁĄD JSON/MCP:[/] {exc}")
-            self.notify(str(exc)[:180], severity="error", timeout=10)
-
-    async def connect_mcp_server(self):
-        log = self.query_one("#mcp-log", RichLog)
-        name = self.query_one("#mcp-name", Input).value.strip()
-        transport = self.query_one("#mcp-transport", Input).value.strip().lower()
-        try:
-            if transport == "stdio":
-                command = self.query_one("#mcp-command", Input).value.strip()
-                raw_args = self.query_one("#mcp-args", Input).value.strip() or "[]"
-                args = json.loads(raw_args)
-                if not isinstance(args, list) or not all(isinstance(item, str) for item in args):
-                    raise MCPError("Argumenty muszą być tablicą tekstów JSON.")
-                tools = await self.mcp_manager.connect_stdio(name, command, args)
-            elif transport in ("http", "streamable-http", "streamable_http"):
-                url = self.query_one("#mcp-url", Input).value.strip()
-                tools = await self.mcp_manager.connect_http(name, url)
-            else:
-                raise MCPError("Transport musi mieć wartość stdio albo http.")
-            log.write(f"[bold #b9f28b]POŁĄCZONO:[/] {name} • {transport}")
-            if not tools:
-                log.write("Serwer nie udostępnia narzędzi.")
+            tools = await self.mcp_manager.connect_stdio("Roblox_Studio", "cmd.exe", ["/c", str(mcp_batch)], timeout=30)
+            self.query_one("#roblox-status", Static).update(f"Status: [bold #a8f0c5]połączono[/] • wykryto {len(tools)} narzędzi")
+            log.clear()
+            log.write("[bold #a8f0c5]POŁĄCZONO Z ROBLOX STUDIO[/]")
             for item in tools:
                 function = item["function"]
-                log.write(f"[#d8b8ff]{function['name']}[/]\n{function.get('description','')}")
-            self.notify(f"Połączono z {name}. Wykryto narzędzi: {len(tools)}")
+                log.write(f"[#d8b8ff]{function['name']}[/] — {function.get('description','')}")
+            self.notify(f"Roblox Studio połączono. Narzędzia: {len(tools)}")
         except Exception as exc:
-            log.write(f"[bold red]MCP ERROR:[/] {exc}")
+            self.query_one("#roblox-status", Static).update("Status: błąd połączenia")
+            log.write("[bold red]BŁĄD MCP:[/] " + str(exc))
             self.notify(str(exc)[:180], severity="error", timeout=10)
 
-    async def disconnect_mcp_server(self):
-        name = self.query_one("#mcp-name", Input).value.strip()
-        if not name:
-            self.notify("Wpisz nazwę połączenia do rozłączenia.", severity="warning")
-            return
-        await self.mcp_manager.disconnect(name)
-        self.query_one("#mcp-log", RichLog).write(f"[yellow]Rozłączono:[/] {name}")
-        self.notify(f"Rozłączono {name}.")
+    async def disconnect_roblox_studio(self):
+        await self.mcp_manager.disconnect("Roblox_Studio")
+        self.query_one("#roblox-status", Static).update("Status: rozłączono")
+        self.query_one("#roblox-log", RichLog).write("[yellow]Rozłączono Roblox Studio.[/]")
+        self.notify("Roblox Studio rozłączono.")
 
     async def on_unmount(self):
         await self.mcp_manager.close()
@@ -1265,7 +1221,7 @@ class MainScreen(Screen):
             "nav-code": "code-view", "nav-projects": "projects-view",
             "nav-models": "models-view", "nav-api": "api-view",
             "nav-terminal": "terminal-view", "nav-settings": "settings-view",
-            "nav-history": "history-view", "nav-mcp": "mcp-view",
+            "nav-history": "history-view", "nav-roblox": "roblox-view",
         }
         if action in nav_views:
             self.query_one("#workspace", ContentSwitcher).current = nav_views[action]
@@ -1338,12 +1294,10 @@ class MainScreen(Screen):
             event.button.label = "Wymagaj zatwierdzania: " + ("TAK" if self.config["require_approval"] else "NIE")
         elif action == "save-settings":
             self.save_settings()
-        elif action == "mcp-connect":
-            await self.connect_mcp_server()
-        elif action == "mcp-load-json":
-            await self.load_mcp_json()
-        elif action == "mcp-disconnect":
-            await self.disconnect_mcp_server()
+        elif action == "roblox-connect":
+            await self.connect_roblox_studio()
+        elif action == "roblox-disconnect":
+            await self.disconnect_roblox_studio()
 
     def pick_files(self):
         paths = self.tk_files()
@@ -1448,8 +1402,8 @@ class MainScreen(Screen):
                 ) from first_error
 
     async def send_chat(self):
-        prompt_input = self.query_one("#chat-input", Input)
-        prompt = prompt_input.value.strip()
+        prompt_input = self.query_one("#chat-input", TextArea)
+        prompt = prompt_input.text.strip()
         if not prompt:
             self.notify("Wpisz wiadomość przed wysłaniem.", severity="warning")
             return
@@ -1479,7 +1433,7 @@ class MainScreen(Screen):
             prompt += "\n\nAttached files/folders:\n" + "\n".join(attachment_text)
         self.messages.append({"role": "user", "content": prompt})
         save_chat_history(self.messages)
-        prompt_input.value = ""
+        prompt_input.load_text("")
         self.query_one("#send-chat", Button).disabled = True
         log.write("[#ad8bea]Model generuje odpowiedź…[/]")
         try:
@@ -1786,7 +1740,11 @@ class MainApp(App):
     #brandbar { height: 3; margin: 0 0 1 0; padding: 0 2; border: round #7650b8; background: #171126; }
     #brandbar Static:first-of-type { width: 1fr; color: #f5efff; content-align: left middle; text-style: bold; }
     #connection-status { width: 1fr; color: #c9f8e9; background: #142a25; border: round #3b9c7d; padding: 0 2; content-align: right middle; text-style: bold; }
-    #mobile-nav { display: none; width: 18; min-width: 14; height: 3; margin-left: 1; }
+    #mobile-nav { display: none; width: 1fr; min-width: 14; height: 3; margin-left: 1; }
+    #roblox-view { height: 1fr; }
+    #roblox-log { height: 1fr; }
+    #roblox-status { height: 3; padding: 1; border: round #3b9c7d; background: #142a25; color: #c9f8e9; }
+    #roblox-view Button { width: 100%; }
     #workspace-layout { height: 1fr; }
     #sidebar { width: 24; min-width: 21; height: 1fr; padding: 1; border: round #49336b; background: #100d19; scrollbar-color: #7650b8; }
     .side-label { height: 2; color: #9c7acb; text-style: bold; padding: 1 1 0 1; margin-top: 1; }
@@ -1807,8 +1765,8 @@ class MainApp(App):
     #attachment-list { height: 2; color: #f1d59d; background: #282116; border: round #a98749; padding: 0 1; }
     #chat-actions { height: 4; align: left middle; }
     #chat-actions Button { min-width: 8; padding: 0 1; margin-right: 1; }
-    #chat-input-row { height: 4; align: left middle; }
-    #chat-input { width: 1fr; min-width: 8; height: 3; color: #f5efff; background: #171126; border: round #7453a7; }
+    #chat-input-row { height: 6; align: left middle; }
+    #chat-input { width: 1fr; min-width: 8; height: 5; color: #f5efff; background: #171126; border: round #7453a7; padding: 1; }
     #chat-input:focus { background: #211735; border: round #c09aff; }
     #send-chat { width: 13; min-width: 10; height: 3; margin-left: 1; color: #fff; background: #6841a4; border: round #b18be9; }
     #send-chat:hover { background: #8056c4; }
