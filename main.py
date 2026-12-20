@@ -1401,6 +1401,56 @@ class MainScreen(Screen):
                     + str(restart_error)
                 ) from first_error
 
+    async def request_connected_model_with_roblox_tools(self, messages: list[dict], tools: list[dict]) -> str:
+        """Run an optional OpenAI-compatible MCP tool loop with approval for every Studio action."""
+        args = (
+            self.config["base_url"], self.config["model"], self.config.get("api_key", ""),
+            messages, self.config.get("api_provider", "openai-compatible")
+        )
+        for _ in range(5):
+            result = await asyncio.to_thread(
+                api_chat, *args, timeout=240, retries=2, tools=tools, return_raw=True
+            )
+            calls = result.get("tool_calls") or []
+            content = result.get("content", "")
+            if not calls:
+                return content
+            messages.append({"role": "assistant", "content": content or None, "tool_calls": calls})
+            for call in calls:
+                function = call.get("function") or {}
+                full_name = str(function.get("name", ""))
+                prefix = "mcp__Roblox_Studio__"
+                call_id = str(call.get("id", ""))
+                if not full_name.startswith(prefix):
+                    tool_result = {"error": "Niedozwolone narzędzie spoza Roblox Studio."}
+                else:
+                    tool_name = full_name[len(prefix):]
+                    try:
+                        tool_args = json.loads(function.get("arguments") or "{}")
+                        if not isinstance(tool_args, dict):
+                            raise ValueError("Argumenty muszą być obiektem JSON.")
+                    except Exception as exc:
+                        tool_result = {"error": "Nieprawidłowe argumenty: " + str(exc)}
+                    else:
+                        approved = await self.confirm_action(ConfirmScreen(
+                            "Model chce wykonać narzędzie Roblox Studio: " + tool_name
+                            + "\\n\\nArgumenty:\\n"
+                            + json.dumps(tool_args, ensure_ascii=False, indent=2)[:2500]
+                            + "\\n\\nCzy zezwalasz na tę operację?"
+                        ))
+                        if approved:
+                            try:
+                                tool_result = await self.mcp_manager.call_tool("Roblox_Studio", tool_name, tool_args)
+                            except Exception as exc:
+                                tool_result = {"error": str(exc)}
+                        else:
+                            tool_result = {"cancelled": "Użytkownik nie zatwierdził operacji."}
+                messages.append({
+                    "role": "tool", "tool_call_id": call_id,
+                    "name": full_name, "content": json.dumps(tool_result, ensure_ascii=False)[:12000]
+                })
+        raise RuntimeError("Model przekroczył limit 5 rund narzędzi Roblox Studio. Podziel zadanie na mniejsze kroki.")
+
     async def send_chat(self):
         prompt_input = self.query_one("#chat-input", TextArea)
         prompt = prompt_input.text.strip()
@@ -1437,8 +1487,19 @@ class MainScreen(Screen):
         self.query_one("#send-chat", Button).disabled = True
         log.write("[#ad8bea]Model generuje odpowiedź…[/]")
         try:
-            # Pass the conversation directly to the configured model without a product persona.
-            answer = await self.request_connected_model(self.messages[-20:])
+            system_prompt = (
+                "Jesteś 321 Code AI, asystentem programistycznym stworzonym przez 321 Code Team. "
+                "Domyślnie odpowiadaj po polsku, konkretnie i bez powtarzania pytania. "
+                "Nie udawaj wykonania czynności. Jeśli brakuje danych, zadaj jedno krótkie pytanie. "
+                "Przy kodzie podawaj kompletne rozwiązania i jasno oznaczaj pliki oraz komendy. "
+                "Z narzędzi Roblox Studio korzystaj tylko wtedy, gdy użytkownik prosi o działanie w Studio."
+            )
+            conversation = [{"role": "system", "content": system_prompt}] + self.messages[-12:]
+            tools = self.mcp_manager.get_tool_definitions() if self.mcp_manager.connections else []
+            if tools and self.config.get("source") not in ("local", "huggingface") and self.config.get("api_provider") not in ("anthropic", "claude", "gemini", "google"):
+                answer = await self.request_connected_model_with_roblox_tools(conversation, tools)
+            else:
+                answer = await self.request_connected_model(conversation)
             self.messages.append({"role": "assistant", "content": answer})
             save_chat_history(self.messages)
             model_label = model_display_name(self.config)
