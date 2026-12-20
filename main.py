@@ -911,7 +911,8 @@ class MainScreen(Screen):
                                     yield Button("Wyczyść pliki", id="clear-attachments")
                                     yield Button("Nowy czat", id="clear-chat")
                                 with Horizontal(id="chat-input-row"):
-                                    yield TextArea(placeholder="Napisz wiadomość…\nMożesz pisać w kilku liniach. Użyj przycisku WYŚLIJ.", id="chat-input", soft_wrap=True)
+                                    yield Static("Napisz wiadomość (możesz używać wielu linii):", classes="hint")
+                                    yield TextArea(id="chat-input", soft_wrap=True)
                                     yield Button("WYŚLIJ ↗", id="send-chat", variant="primary")
                                 yield Static("Załączone pliki są używane do analizy. Wygenerowany kod nie jest uruchamiany automatycznie.", classes="hint")
                         with Vertical(id="agent-view"):
