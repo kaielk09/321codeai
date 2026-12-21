@@ -55,7 +55,11 @@ def _inside(root: Path, relative: str) -> Path:
     rel = Path(relative)
     if rel.is_absolute() or not rel.parts or any(p in ("", "..") for p in rel.parts):
         raise ValueError("Nieprawidłowa ścieżka względna.")
-    if any(p.lower() in {".git", ".env", ".venv", "venv", "node_modules", "__pycache__", ".321code-backups"} for p in rel.parts):
+    if any(
+        p.lower() in {".git", ".env", ".venv", "venv", "node_modules", "__pycache__", ".321code-backups"}
+        or p.lower().startswith(".env")
+        for p in rel.parts
+    ):
         raise ValueError("Dostęp do chronionego pliku lub folderu jest zablokowany.")
     target = root / rel
     if target.is_symlink() or not target.resolve().is_relative_to(root):
