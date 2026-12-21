@@ -9,6 +9,11 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
+import shlex
+import socket
+import secrets
+import subprocess
 import traceback
 from pathlib import Path
 
@@ -82,6 +87,63 @@ def _providers(query=""):
         })
     return rows
 
+
+
+def _mcp_request(payload: dict):
+    """Talk to the persistent MCP process over an authenticated localhost socket."""
+    token_file = core.APP_DIR / "mcp_daemon.token"
+    core.APP_DIR.mkdir(parents=True, exist_ok=True)
+    if not token_file.exists():
+        token_file.write_text(secrets.token_urlsafe(32), encoding="utf-8")
+    token = token_file.read_text(encoding="utf-8").strip()
+    request = dict(payload)
+    request["token"] = token
+
+    def send():
+        with socket.create_connection(("127.0.0.1", 32182), timeout=3) as client:
+            client.settimeout(35)
+            client.sendall((json.dumps(request, ensure_ascii=False) + "\n").encode("utf-8"))
+            chunks = []
+            while True:
+                chunk = client.recv(65536)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                if b"\n" in chunk:
+                    break
+        response = json.loads(b"".join(chunks).split(b"\n", 1)[0].decode("utf-8"))
+        if not response.get("ok"):
+            raise RuntimeError(response.get("error", "Błąd połączenia MCP."))
+        return response.get("result", {})
+
+    try:
+        return send()
+    except OSError:
+        pass
+
+    daemon = ROOT / "mcp_daemon.py"
+    if not daemon.is_file():
+        raise RuntimeError("Brak mcp_daemon.py w instalacji.")
+    options = {
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+        "cwd": str(ROOT),
+        "close_fds": os.name != "nt",
+    }
+    if os.name == "nt":
+        options["creationflags"] = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    else:
+        options["start_new_session"] = True
+    subprocess.Popen([sys.executable, str(daemon)], **options)
+    last_error = None
+    for _ in range(40):
+        time.sleep(0.15)
+        try:
+            return send()
+        except OSError as exc:
+            last_error = exc
+    raise RuntimeError("Nie udało się uruchomić lokalnego mostu MCP: " + str(last_error))
 
 def dispatch(req: dict):
     action = str(req.get("action", ""))
@@ -310,6 +372,32 @@ def dispatch(req: dict):
         config["require_approval"] = bool(req.get("require_approval", True))
         _write(core.CONFIG_FILE, config)
         return {"ok": True, "config": config}
+
+    if action == "mcp_status":
+        return _mcp_request({"action": "status"})
+
+    if action == "mcp_connect":
+        name = str(req.get("name", "Roblox Studio")).strip()
+        command = str(req.get("command", "")).strip()
+        raw_args = req.get("args", "")
+        args = raw_args if isinstance(raw_args, list) else shlex.split(str(raw_args))
+        if not command:
+            raise ValueError("Wpisz komendę serwera MCP, np. npx.")
+        return _mcp_request({"action": "connect", "name": name, "command": command, "args": args})
+
+    if action == "mcp_disconnect":
+        return _mcp_request({"action": "disconnect", "name": str(req.get("name", "Roblox Studio"))})
+
+    if action == "mcp_call":
+        arguments = req.get("arguments", {})
+        if isinstance(arguments, str):
+            arguments = json.loads(arguments or "{}")
+        if not isinstance(arguments, dict):
+            raise ValueError("Argumenty MCP muszą być obiektem JSON.")
+        return _mcp_request({
+            "action": "call", "server": str(req.get("server", "Roblox Studio")),
+            "tool": str(req.get("tool", "")), "arguments": arguments,
+        })
 
     if action == "terminal":
         command = str(req.get("command", "")).strip()
