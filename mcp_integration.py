@@ -63,7 +63,7 @@ class MCPManager:
             from mcp import ClientSession, StdioServerParameters
             from mcp.client.stdio import stdio_client
         except ImportError as exc:
-            raise MCPError("Brakuje dodatku MCP. Zainstaluj zależności: pip install 'mcp>=1.2,<2'.") from exc
+            raise MCPError("Brakuje opcjonalnego dodatku MCP. Na wspieranym komputerze zainstaluj go poleceniem: python -m pip install '.[mcp]'. W Termux integracja MCP nie jest obecnie instalowana.") from exc
 
         await self.disconnect(name)
         stack = AsyncExitStack()
