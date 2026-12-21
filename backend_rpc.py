@@ -190,6 +190,28 @@ def dispatch(req: dict):
             "chyba że użytkownik poprosi inaczej. Podawaj kompletne, poprawne rozwiązania. "
             "Nie twierdź, że uruchomiłeś kod, jeśli tego nie zrobiłeś."
         )
+        attachment_text = []
+        attachment_value = req.get("attachment", "")
+        attachment_paths = attachment_value if isinstance(attachment_value, list) else ([attachment_value] if attachment_value else [])
+        for raw_path in attachment_paths[:10]:
+            path = Path(str(raw_path)).expanduser()
+            if path.name.lower().startswith(".env") or path.suffix.lower() in {".pem", ".key", ".p12", ".pfx"}:
+                raise ValueError("Załączanie plików środowiskowych i kluczy jest zablokowane.")
+            if path.is_file():
+                if path.suffix.lower() not in core.SOURCE_EXTENSIONS or path.stat().st_size > 256_000:
+                    raise ValueError("Załącznik musi być obsługiwanym plikiem tekstowym do 256 KB.")
+                attachment_text.append(
+                    f"\\n\\n--- ZAŁĄCZNIK: {path.name} ---\\n" +
+                    path.read_text(encoding="utf-8", errors="replace")[:16000]
+                )
+            elif path.is_dir():
+                attachment_text.append(core.collect_folder_sources(
+                    path, max_files=int(config.get("max_files", 20)), max_total_chars=40000
+                ))
+            else:
+                raise ValueError("Nie znaleziono załącznika: " + str(path))
+        if attachment_text:
+            prompt += "\\n\\nKONTEKST ZAŁĄCZNIKÓW:\\n" + "\\n".join(attachment_text)
         messages = [{"role": "system", "content": system}] + history[-22:] + [{"role": "user", "content": prompt}]
         answer = api_chat(
             config["base_url"], config["model"], config.get("api_key", ""),
