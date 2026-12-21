@@ -201,7 +201,7 @@ def dispatch(req: dict):
                 if path.suffix.lower() not in core.SOURCE_EXTENSIONS or path.stat().st_size > 256_000:
                     raise ValueError("Załącznik musi być obsługiwanym plikiem tekstowym do 256 KB.")
                 attachment_text.append(
-                    f"\\n\\n--- ZAŁĄCZNIK: {path.name} ---\\n" +
+                    f"\n\n--- ZAŁĄCZNIK: {path.name} ---\n" +
                     path.read_text(encoding="utf-8", errors="replace")[:16000]
                 )
             elif path.is_dir():
@@ -211,7 +211,7 @@ def dispatch(req: dict):
             else:
                 raise ValueError("Nie znaleziono załącznika: " + str(path))
         if attachment_text:
-            prompt += "\\n\\nKONTEKST ZAŁĄCZNIKÓW:\\n" + "\\n".join(attachment_text)
+            prompt += "\n\nKONTEKST ZAŁĄCZNIKÓW:\n" + "\n".join(attachment_text)
         messages = [{"role": "system", "content": system}] + history[-22:] + [{"role": "user", "content": prompt}]
         answer = api_chat(
             config["base_url"], config["model"], config.get("api_key", ""),
