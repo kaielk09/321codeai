@@ -242,10 +242,18 @@ def model_display_name(config: dict) -> str:
 
 
 def ensure_llama_runtime() -> Path:
-    """Download and cache the official Windows x64 CPU runtime for local GGUF inference."""
-    if os.name != "nt":
-        raise RuntimeError("Automatyczna instalacja silnika jest obecnie przygotowana dla Windows x64.")
+    """Locate the bundled Android runtime or download the official Windows x64 CPU runtime."""
     runtime_root = APP_DIR.parent / "runtime" / "llama.cpp"
+    if os.name != "nt":
+        # Termux package ships a statically linked Android ARM64 llama-server.
+        if os.environ.get("PREFIX", "").startswith("/data/data/com.termux/"):
+            candidates = [runtime_root / "llama-server", APP_DIR.parent / "bin" / "llama-server"]
+            for candidate in candidates:
+                if candidate.is_file():
+                    candidate.chmod(candidate.stat().st_mode | 0o111)
+                    return candidate
+            raise RuntimeError("Nie znaleziono llama-server dla Termux. Zaktualizuj aplikację przez install-termux.sh.")
+        raise RuntimeError("Lokalny GGUF jest obecnie obsługiwany w Windows x64 i Termux ARM64.")
     cached = list(runtime_root.rglob("llama-server.exe")) if runtime_root.exists() else []
     if cached:
         return cached[0]
@@ -319,7 +327,7 @@ def start_and_check_local(model_path: str, server_path: str = "") -> tuple[subpr
         raise RuntimeError("Nie znaleziono prawidłowego pliku GGUF.")
     server = Path(server_path).expanduser() if server_path else ensure_llama_runtime()
     if not server.is_file():
-        raise RuntimeError("Nie znaleziono lokalnego silnika llama-server.exe.")
+        raise RuntimeError("Nie znaleziono lokalnego silnika llama-server.")
     import time
     base_url = "http://127.0.0.1:8080/v1"
     health_url = "http://127.0.0.1:8080/health"
