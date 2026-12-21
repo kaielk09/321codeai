@@ -88,6 +88,8 @@ catch {
     if (Test-Path $backupDir) {
         if (Test-Path $appDir) { Remove-Item -LiteralPath $appDir -Recurse -Force }
         Move-Item -LiteralPath $backupDir -Destination $appDir
+    } elseif (Test-Path $appDir) {
+        Remove-Item -LiteralPath $appDir -Recurse -Force
     }
     throw
 }
