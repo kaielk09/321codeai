@@ -260,8 +260,13 @@ int main(int argc, char** argv) {
   std::string max_files = std::to_string(app_state.value("max_files", 20));
   std::string max_actions = std::to_string(app_state.value("max_actions", 50));
   bool require_approval = app_state.value("require_approval", true);
-  std::string api_search, api_model_search, api_name_edit, api_url_edit, api_key_edit, api_protocol_edit;
-  std::string api_model_edit, selected_vendor = get_string(app_state, "api_vendor");
+  std::string api_search, api_model_search;
+  std::string api_name_edit = get_string(app_state, "connection_name");
+  std::string api_url_edit = get_string(app_state, "base_url");
+  std::string api_key_edit = get_string(app_state, "api_key");
+  std::string api_protocol_edit = get_string(app_state, "api_provider", "openai-compatible");
+  std::string api_model_edit = get_string(app_state, "model");
+  std::string selected_vendor = get_string(app_state, "api_vendor");
   std::string managed_model_path;
   std::vector<std::string> model_labels;
   int selected_model_index = 0;
@@ -548,12 +553,12 @@ int main(int argc, char** argv) {
   auto editor_page = Container::Vertical({project_input, editor_path_input, open_file, editor_input, save_file});
   page_components.push_back(Renderer(editor_page, [&] {
     return vbox({
-      header("EDYTOR KODU", "Otwieraj i zapisuj pliki w wybranym projekcie"),
+      header("EDYTOR KODU", "Otwieraj i zapisuj wieloliniowe pliki w wybranym projekcie"),
       project_input->Render(),
       editor_path_input->Render(),
       hbox({open_file->Render(), save_file->Render()}),
       editor_input->Render() | flex,
-      muted("Uwaga: pole edycji terminalowej jest jednoliniowe. Do dużych plików użyj zewnętrznego edytora.")
+      muted("Edytor obsługuje wiele linii; przy bardzo dużych plikach wygodniejszy może być edytor zewnętrzny.")
     }) | flex;
   }));
 
