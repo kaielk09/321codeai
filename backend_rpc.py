@@ -321,7 +321,7 @@ def dispatch(req: dict):
             "ls -la": ["ls", "-la"],
         }
         if command == "dir":
-            root = _safe_project(str(config.get("project_dir", str(Path.home()))))
+            root = _safe_project(str(config.get("project_dir") or Path.home()))
             return {"output": "\n".join(sorted(p.name for p in root.iterdir()))}
         if command not in allowed:
             raise ValueError("Komenda zablokowana. Dozwolone: git status, git log -5 --oneline, python --version, py --version, ls -la, dir.")
