@@ -31,7 +31,7 @@ curl -fsSL https://raw.githubusercontent.com/kaielk09/321codeai/main/install-ter
 bash install-321.sh
 ```
 
-Instalator pobiera pełny projekt, tworzy środowisko Python i instaluje Textual. Nie buduje C++ ani nie kompiluje aplikacji na telefonie.
+Instalator pobiera pełny projekt i instaluje biblioteki Textual oraz MCP do środowiska Pythona Termux. Nie buduje C++ ani nie kompiluje aplikacji na telefonie.
 
 Uruchamianie:
 
