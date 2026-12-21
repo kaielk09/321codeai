@@ -263,6 +263,9 @@ int main(int argc, char** argv) {
   std::string api_search, api_model_search, api_name_edit, api_url_edit, api_key_edit, api_protocol_edit;
   std::string api_model_edit, selected_vendor = get_string(app_state, "api_vendor");
   std::string managed_model_path;
+  std::string mcp_name = "Roblox Studio", mcp_command = "npx", mcp_args, mcp_tool_name, mcp_tool_arguments = "{}";
+  std::string mcp_status_text = "Nie połączono z serwerem MCP.";
+  json mcp_tools = json::array();
 
   InputOption one_line_option;
   one_line_option.multiline = false;
@@ -294,6 +297,11 @@ int main(int argc, char** argv) {
   auto max_files_input = Input(&max_files, "20", one_line_option);
   auto max_actions_input = Input(&max_actions, "50", one_line_option);
   auto managed_model_path_input = Input(&managed_model_path, "Ścieżka do GGUF z biblioteki", one_line_option);
+  auto mcp_name_input = Input(&mcp_name, "Nazwa serwera, np. Roblox Studio", one_line_option);
+  auto mcp_command_input = Input(&mcp_command, "Komenda, np. npx / node / python", one_line_option);
+  auto mcp_args_input = Input(&mcp_args, "Argumenty komendy, np. -y pakiet-mcp", one_line_option);
+  auto mcp_tool_input = Input(&mcp_tool_name, "Nazwa narzędzia MCP", one_line_option);
+  auto mcp_arguments_input = Input(&mcp_tool_arguments, "Argumenty narzędzia jako JSON", multiline_option);
 
   auto api_search_input = Input(&api_search, "Szukaj dostawcy", one_line_option);
   auto api_model_search_input = Input(&api_model_search, "Szukaj modelu", one_line_option);
@@ -708,23 +716,60 @@ int main(int argc, char** argv) {
     }) | flex;
   }));
 
-  // Roblox Studio / MCP status
-  auto roblox_page = Renderer([&] {
-    return vbox({
-      header("ROBLOX STUDIO", "Integracja projektowa i narzędzia MCP"),
-      panel("STATUS INTEGRACJI", {
-        muted("Konfiguracja MCP pozostaje w mcp_servers.json w folderze aplikacji."),
-        muted("W tej wersji C++ nie uruchamia jeszcze serwerów MCP ani poleceń Roblox Studio."),
-        amber("Nie pokazujemy fikcyjnego statusu połączenia.")
-      }),
-      panel("CO MOŻNA ZROBIĆ", {
-        text("• Skonfiguruj serwer MCP zgodnie z dokumentacją narzędzia."),
-        text("• Nie wklejaj tokenów ani kluczy API do publicznych repozytoriów."),
-        text("• Funkcja wymaga osobnego adaptera MCP dla interfejsu C++.")
-      })
-    }) | flex;
+  auto mcp_connect_button = Button("POŁĄCZ SERWER MCP", [&] {
+    auto result = call({{"action", "mcp_connect"}, {"name", mcp_name}, {"command", mcp_command}, {"args", mcp_args}});
+    if (!result.empty()) {
+      mcp_tools = result.value("tools", json::array());
+      mcp_status_text = "Połączono. Dostępne narzędzia: " + std::to_string(mcp_tools.size());
+    } else mcp_status_text = status_text;
   });
-  page_components.push_back(roblox_page);
+  auto mcp_refresh_button = Button("ODŚWIEŻ STATUS I NARZĘDZIA", [&] {
+    auto result = call({{"action", "mcp_status"}});
+    if (!result.empty()) {
+      mcp_tools = result.value("tools", json::array());
+      mcp_status_text = "Aktywne serwery: " + std::to_string(result.value("servers", json::array()).size()) +
+                        " • Narzędzia: " + std::to_string(mcp_tools.size());
+    } else mcp_status_text = status_text;
+  });
+  auto mcp_disconnect_button = Button("ROZŁĄCZ SERWER", [&] {
+    auto result = call({{"action", "mcp_disconnect"}, {"name", mcp_name}});
+    if (!result.empty()) mcp_status_text = "Serwer rozłączony.";
+    else mcp_status_text = status_text;
+  });
+  auto mcp_call_button = Button("WYWOŁAJ NARZĘDZIE", [&] {
+    try {
+      auto args = json::parse(mcp_tool_arguments.empty() ? "{}" : mcp_tool_arguments);
+      auto result = call({{"action", "mcp_call"}, {"server", mcp_name}, {"tool", mcp_tool_name}, {"arguments", args}});
+      if (!result.empty()) mcp_status_text = result.dump(2);
+      else mcp_status_text = status_text;
+    } catch (const std::exception& e) { mcp_status_text = std::string("Nieprawidłowy JSON: ") + e.what(); }
+  });
+  auto roblox_page = Container::Vertical({
+    mcp_name_input, mcp_command_input, mcp_args_input, mcp_connect_button,
+    mcp_refresh_button, mcp_disconnect_button, mcp_tool_input, mcp_arguments_input, mcp_call_button
+  });
+  page_components.push_back(Renderer(roblox_page, [&] {
+    Elements tools;
+    for (const auto& item : mcp_tools) {
+      const auto& fn = item.value("function", json::object());
+      tools.push_back(accent(get_string(fn, "name", "tool")));
+      tools.push_back(muted(get_string(fn, "description")));
+    }
+    if (tools.empty()) tools.push_back(muted("Brak narzędzi. Połącz serwer MCP i odśwież listę."));
+    return vbox({
+      header("ROBLOX STUDIO • MCP", "Połącz lokalny serwer narzędzi i wywołuj funkcje MCP z poziomu C++."),
+      panel("KONFIGURACJA SERWERA", {
+        mcp_name_input->Render(), mcp_command_input->Render(), mcp_args_input->Render(),
+        hbox({mcp_connect_button->Render(), mcp_refresh_button->Render(), mcp_disconnect_button->Render()})
+      }),
+      panel("DOSTĘPNE NARZĘDZIA", std::move(tools)) | flex,
+      panel("WYWOŁANIE NARZĘDZIA", {
+        mcp_tool_input->Render(), mcp_arguments_input->Render(), mcp_call_button->Render()
+      }),
+      panel("STATUS / WYNIK", {paragraph(mcp_status_text)}) | flex,
+      muted("MCP działa lokalnie przez 127.0.0.1. Serwery uruchamiaj tylko wtedy, gdy im ufasz.")
+    }) | flex;
+  }));
 
   auto tabs = Container::Tab(page_components, &selected_page);
   auto root_container = Container::Vertical({nav, tabs});
