@@ -15,6 +15,7 @@
 #include <ftxui/dom/elements.hpp>
 
 #ifdef _WIN32
+#include <windows.h>
 #include <process.h>
 #else
 #include <sys/types.h>
@@ -224,6 +225,16 @@ Element header(const std::string& title, const std::string& subtitle) {
 
 int main(int argc, char** argv) {
   (void)argc;
+#ifdef _WIN32
+  SetConsoleTitleW(L"321 Code AI - C++ Workspace");
+  SetConsoleCP(CP_UTF8);
+  SetConsoleOutputCP(CP_UTF8);
+  HANDLE output_handle = GetStdHandle(STD_OUTPUT_HANDLE);
+  DWORD console_mode = 0;
+  if (output_handle != INVALID_HANDLE_VALUE && GetConsoleMode(output_handle, &console_mode)) {
+    SetConsoleMode(output_handle, console_mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+  }
+#endif
   fs::path executable = fs::absolute(argv[0]);
   executable_dir = executable.parent_path().string();
   if (executable_dir.empty()) executable_dir = fs::current_path().string();
