@@ -248,37 +248,42 @@ int main(int argc, char** argv) {
   std::string api_search, api_model_search, api_name_edit, api_url_edit, api_key_edit, api_protocol_edit;
   std::string api_model_edit, selected_vendor = get_string(app_state, "api_vendor");
 
-  auto provider_search_input = Input(&provider_search, "Szukaj: OpenRouter, Groq, DeepSeek...");
-  auto provider_slug_input = Input(&provider_slug, "Slug dostawcy (np. openrouter)");
-  auto model_search_input = Input(&model_search, "Filtruj modele...");
-  auto model_id_input = Input(&model_id, "Dokładny Model ID");
-  auto api_name_input = Input(&api_name, "Nazwa połączenia");
-  auto api_url_input = Input(&api_url, "https://...");
+  auto provider_search_input = Input(&provider_search, "Szukaj: OpenRouter, Groq, DeepSeek...", one_line_option);
+  auto provider_slug_input = Input(&provider_slug, "Slug dostawcy (np. openrouter)", one_line_option);
+  auto model_search_input = Input(&model_search, "Filtruj modele...", one_line_option);
+  auto model_id_input = Input(&model_id, "Dokładny Model ID", one_line_option);
+  auto api_name_input = Input(&api_name, "Nazwa połączenia", one_line_option);
+  auto api_url_input = Input(&api_url, "https://...", one_line_option);
+  InputOption one_line_option;
+  one_line_option.multiline = false;
   InputOption secret_option;
   secret_option.password = true;
+  secret_option.multiline = false;
+  InputOption multiline_option;
+  multiline_option.multiline = true;
   auto api_key_input = Input(&api_key, "Klucz API (ukryty)", secret_option);
-  auto api_protocol_input = Input(&api_protocol, "openai-compatible / anthropic / gemini / ollama");
-  auto hf_link_input = Input(&hf_link, "https://huggingface.co/owner/repository");
-  auto hf_file_input = Input(&hf_file, "model-Q4_K_M.gguf (opcjonalnie)");
+  auto api_protocol_input = Input(&api_protocol, "openai-compatible / anthropic / gemini / ollama", one_line_option);
+  auto hf_link_input = Input(&hf_link, "https://huggingface.co/owner/repository", one_line_option);
+  auto hf_file_input = Input(&hf_file, "model-Q4_K_M.gguf (opcjonalnie)", one_line_option);
   auto hf_token_input = Input(&hf_token, "Token HF (opcjonalny)", secret_option);
-  auto local_model_input = Input(&local_gguf, "/ścieżka/do/modelu.gguf");
+  auto local_model_input = Input(&local_gguf, "/ścieżka/do/modelu.gguf", one_line_option);
 
-  auto chat_input = Input(&chat_prompt, "Napisz wiadomość i naciśnij Enter lub WYŚLIJ");
-  auto agent_input = Input(&agent_task, "Opisz zmianę, którą ma przygotować agent");
-  auto project_input = Input(&project_path, "/ścieżka/do/folderu/projektu");
-  auto editor_path_input = Input(&editor_path, "ścieżka względna, np. src/main.cpp");
-  auto editor_input = Input(&editor_content, "Treść pliku (jedna linia; użyj edytora zewnętrznego dla wielu linii)");
-  auto terminal_input = Input(&terminal_command, "Dozwolona komenda diagnostyczna");
-  auto max_files_input = Input(&max_files, "20");
-  auto max_actions_input = Input(&max_actions, "50");
+  auto chat_input = Input(&chat_prompt, "Napisz wiadomość i naciśnij Enter lub WYŚLIJ", one_line_option);
+  auto agent_input = Input(&agent_task, "Opisz zmianę, którą ma przygotować agent", one_line_option);
+  auto project_input = Input(&project_path, "/ścieżka/do/folderu/projektu", one_line_option);
+  auto editor_path_input = Input(&editor_path, "ścieżka względna, np. src/main.cpp", one_line_option);
+  auto editor_input = Input(&editor_content, "Treść pliku (wieloliniowa)", multiline_option);
+  auto terminal_input = Input(&terminal_command, "Dozwolona komenda diagnostyczna", one_line_option);
+  auto max_files_input = Input(&max_files, "20", one_line_option);
+  auto max_actions_input = Input(&max_actions, "50", one_line_option);
 
-  auto api_search_input = Input(&api_search, "Szukaj dostawcy");
-  auto api_model_search_input = Input(&api_model_search, "Szukaj modelu");
-  auto api_name_edit_input = Input(&api_name_edit, "Nazwa");
-  auto api_url_edit_input = Input(&api_url_edit, "Base URL");
+  auto api_search_input = Input(&api_search, "Szukaj dostawcy", one_line_option);
+  auto api_model_search_input = Input(&api_model_search, "Szukaj modelu", one_line_option);
+  auto api_name_edit_input = Input(&api_name_edit, "Nazwa", one_line_option);
+  auto api_url_edit_input = Input(&api_url_edit, "Base URL", one_line_option);
   auto api_key_edit_input = Input(&api_key_edit, "Klucz API", secret_option);
-  auto api_protocol_edit_input = Input(&api_protocol_edit, "Protokół");
-  auto api_model_edit_input = Input(&api_model_edit, "Model ID");
+  auto api_protocol_edit_input = Input(&api_protocol_edit, "Protokół", one_line_option);
+  auto api_model_edit_input = Input(&api_model_edit, "Model ID", one_line_option);
 
   auto nav = Menu(&page_names, &selected_page);
   std::vector<Component> page_components;
@@ -403,6 +408,10 @@ int main(int argc, char** argv) {
     auto result = call({{"action", "clear_history"}});
     if (!result.empty()) { history = json::array(); chat_log.clear(); status_text = "Historia wyczyszczona."; }
   });
+  for (const auto& item : history) {
+    const auto role = get_string(item, "role");
+    chat_log += (role == "user" ? "\\n\\nTY  › " : "\\n\\n321 CODE AI  › ") + get_string(item, "content");
+  }
   auto chat_page = Container::Vertical({chat_input, send_chat, clear_chat});
   page_components.push_back(Renderer(chat_page, [&] {
     return vbox({
