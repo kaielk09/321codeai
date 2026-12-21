@@ -264,6 +264,9 @@ int main(int argc, char** argv) {
 
   // Setup fields
   std::string provider_search = get_string(app_state, "api_vendor"), provider_slug = get_string(app_state, "api_vendor");
+  json setup_models = json::array();
+  std::vector<std::string> setup_model_labels;
+  int setup_model_index = 0;
   std::string model_search, model_id = get_string(app_state, "model");
   std::string api_name = get_string(app_state, "connection_name", "Custom API");
   std::string api_url = get_string(app_state, "base_url");
@@ -285,6 +288,9 @@ int main(int argc, char** argv) {
   std::string api_protocol_edit = get_string(app_state, "api_provider", "openai-compatible");
   std::string api_model_edit = get_string(app_state, "model");
   std::string selected_vendor = get_string(app_state, "api_vendor");
+  json api_model_rows = json::array();
+  std::vector<std::string> api_model_labels;
+  int api_model_index = 0;
   std::string managed_model_path;
   std::vector<std::string> model_labels;
   int selected_model_index = 0;
@@ -303,6 +309,15 @@ int main(int argc, char** argv) {
   auto provider_slug_input = Input(&provider_slug, "Slug dostawcy (np. openrouter)", one_line_option);
   auto model_search_input = Input(&model_search, "Filtruj modele...", one_line_option);
   auto model_id_input = Input(&model_id, "Dokładny Model ID", one_line_option);
+  auto update_setup_model_labels = [&] {
+    setup_model_labels.clear();
+    for (const auto& item : setup_models) {
+      setup_model_labels.push_back(get_string(item, "label", get_string(item, "id")) + "  •  " + get_string(item, "id"));
+    }
+    if (setup_model_labels.empty()) setup_model_index = 0;
+    else if (setup_model_index >= static_cast<int>(setup_model_labels.size())) setup_model_index = static_cast<int>(setup_model_labels.size()) - 1;
+  };
+  auto setup_model_menu = Menu(&setup_model_labels, &setup_model_index);
   auto api_name_input = Input(&api_name, "Nazwa połączenia", one_line_option);
   auto api_url_input = Input(&api_url, "https://...", one_line_option);
   auto api_key_input = Input(&api_key, "Klucz API (ukryty)", secret_option);
@@ -345,6 +360,15 @@ int main(int argc, char** argv) {
   auto api_key_edit_input = Input(&api_key_edit, "Klucz API", secret_option);
   auto api_protocol_edit_input = Input(&api_protocol_edit, "Protokół", one_line_option);
   auto api_model_edit_input = Input(&api_model_edit, "Model ID", one_line_option);
+  auto update_api_model_labels = [&] {
+    api_model_labels.clear();
+    for (const auto& item : api_model_rows) {
+      api_model_labels.push_back(get_string(item, "label", get_string(item, "id")) + "  •  " + get_string(item, "id"));
+    }
+    if (api_model_labels.empty()) api_model_index = 0;
+    else if (api_model_index >= static_cast<int>(api_model_labels.size())) api_model_index = static_cast<int>(api_model_labels.size()) - 1;
+  };
+  auto api_model_menu = Menu(&api_model_labels, &api_model_index);
 
   auto nav = Menu(&page_names, &selected_page);
   std::vector<Component> page_components;
@@ -363,8 +387,9 @@ int main(int argc, char** argv) {
     selected_vendor = provider_slug;
     setup_feedback = get_string(item, "notes", "Dostawca załadowany.");
     auto models = call({{"action", "models"}, {"provider", provider_slug}});
-    auto rows = models.value("models", json::array());
-    if (!rows.empty()) model_id = get_string(rows.front(), "id");
+    setup_models = models.value("models", json::array());
+    update_setup_model_labels();
+    if (!setup_models.empty()) model_id = get_string(setup_models.front(), "id");
   });
   auto refresh_providers = styled_button("ODŚWIEŻ KATALOG ONLINE", [&] {
     auto data = call({{"action", "refresh_catalog"}});
@@ -389,11 +414,12 @@ int main(int argc, char** argv) {
   auto setup_load_models = styled_button("SZUKAJ MODELI DOSTAWCY", [&] {
     if (provider_slug.empty()) { setup_feedback = "Najpierw załaduj dostawcę."; return; }
     auto data = call({{"action", "models"}, {"provider", provider_slug}, {"query", model_search}});
-    auto rows = data.value("models", json::array());
-    if (!rows.empty()) {
-      model_id = get_string(rows.front(), "id");
-      setup_feedback = "Znaleziono " + std::to_string(rows.size()) + " modeli. Pierwszy ID wstawiono; możesz go zmienić.";
-    } else setup_feedback = "Brak wyników dla tego filtra.";
+    setup_models = data.value("models", json::array());
+    update_setup_model_labels();
+    if (!setup_models.empty()) {
+      model_id = get_string(setup_models.front(), "id");
+      setup_feedback = "Znaleziono " + std::to_string(setup_models.size()) + " modeli. Wybierz pozycję z listy albo wpisz ID ręcznie.";
+    } else setup_feedback = "Brak wyników dla tego filtra."; 
   });
   auto hf_download = styled_button("POBIERZ MODEL Z HUGGING FACE", [&] {
     auto result = call({{"action", "download_hf"}, {"link", hf_link},
@@ -432,9 +458,16 @@ int main(int argc, char** argv) {
     } else setup_feedback = status_text;
   });
 
+  auto select_setup_model = styled_button("UŻYJ WYBRANEGO MODELU", [&] {
+    if (setup_model_index >= 0 && setup_model_index < static_cast<int>(setup_models.size())) {
+      model_id = get_string(setup_models[static_cast<std::size_t>(setup_model_index)], "id");
+      setup_feedback = "Wybrany model: " + model_id;
+    }
+  });
+
   auto setup_api = Container::Vertical({
     provider_search_input, provider_slug_input, provider_load, refresh_providers,
-    model_search_input, setup_load_models, model_id_input, api_name_input, api_url_input,
+    model_search_input, setup_load_models, setup_model_menu, select_setup_model, model_id_input, api_name_input, api_url_input,
     api_protocol_input, api_key_input, test_api
   });
   auto setup_hf = Container::Vertical({hf_link_input, hf_file_input, hf_token_input, hf_download, hf_activate});
@@ -450,6 +483,7 @@ int main(int argc, char** argv) {
       header("POŁĄCZ SWOJĄ AI", "Pierwsze uruchomienie • API, Hugging Face albo lokalny GGUF na Windows / Termux ARM64"),
       hbox({setup_tab_api->Render(), setup_tab_hf->Render(), setup_tab_local->Render()}),
       setup_tabs->Render() | flex | yframe,
+      panel("MODELE DOSTAWCY", {setup_model_menu->Render() | size(HEIGHT, LESS_THAN, 7), select_setup_model->Render()}),
       panel("KATALOG DOSTAWCÓW", {
         muted("Dostępnych dostawców w pamięci: " + std::to_string(providers.size())),
         muted("Wyszukaj dostawcę, następnie wybierz model. Pola API możesz edytować ręcznie.")
@@ -658,9 +692,26 @@ int main(int argc, char** argv) {
     api_url_edit = get_string(item, "base_url");
     api_protocol_edit = get_string(item, "protocol");
     auto models = call({{"action", "models"}, {"provider", selected_vendor}, {"query", api_model_search}});
-    auto model_rows = models.value("models", json::array());
-    if (!model_rows.empty()) api_model_edit = get_string(model_rows.front(), "id");
+    api_model_rows = models.value("models", json::array());
+    update_api_model_labels();
+    if (!api_model_rows.empty()) api_model_edit = get_string(api_model_rows.front(), "id");
     status_text = get_string(item, "notes", "Dane dostawcy załadowane.");
+  });
+  auto search_api_models = styled_button("SZUKAJ MODELI DOSTAWCY", [&] {
+    if (selected_vendor.empty()) { status_text = "Najpierw załaduj dostawcę API."; return; }
+    auto data = call({{"action", "models"}, {"provider", selected_vendor}, {"query", api_model_search}});
+    api_model_rows = data.value("models", json::array());
+    update_api_model_labels();
+    if (!api_model_rows.empty()) {
+      api_model_edit = get_string(api_model_rows.front(), "id");
+      status_text = "Znaleziono modeli: " + std::to_string(api_model_rows.size());
+    } else status_text = "Brak modeli dla tego filtra.";
+  });
+  auto choose_api_model = styled_button("UŻYJ WYBRANEGO MODELU", [&] {
+    if (api_model_index >= 0 && api_model_index < static_cast<int>(api_model_rows.size())) {
+      api_model_edit = get_string(api_model_rows[static_cast<std::size_t>(api_model_index)], "id");
+      status_text = "Wybrany model: " + api_model_edit;
+    }
   });
   auto test_api_edit = styled_button("TESTUJ I POŁĄCZ", [&] {
     auto result = call({{"action", "test_api"}, {"vendor", selected_vendor},
@@ -683,7 +734,7 @@ int main(int argc, char** argv) {
     }
   });
   auto api_page = Container::Vertical({
-    api_search_input, load_api_vendor, api_model_search_input, api_name_edit_input,
+    api_search_input, load_api_vendor, api_model_search_input, search_api_models, api_model_menu, choose_api_model, api_name_edit_input,
     api_url_edit_input, api_model_edit_input, api_protocol_edit_input, api_key_edit_input,
     test_api_edit, save_api_edit
   });
@@ -691,7 +742,8 @@ int main(int argc, char** argv) {
     return vbox({
       header("POŁĄCZENIA API", "Katalog dostawców, wyszukiwanie modeli i własny endpoint"),
       api_search_input->Render(), load_api_vendor->Render(),
-      api_model_search_input->Render(),
+      api_model_search_input->Render(), search_api_models->Render(),
+      panel("WYBIERZ MODEL", {api_model_menu->Render() | size(HEIGHT, LESS_THAN, 7), choose_api_model->Render()}),
       api_name_edit_input->Render(), api_url_edit_input->Render(),
       api_model_edit_input->Render(), api_protocol_edit_input->Render(),
       api_key_edit_input->Render(),
