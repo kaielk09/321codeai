@@ -56,20 +56,21 @@ std::string chat_log;
 std::string status_text = "Uruchamianie...";
 bool connected = false;
 bool agent_pending = false;
+std::atomic<int> animation_frame{0};
 
 Color C(int r, int g, int b) { return Color::RGB(r, g, b); }
-Element muted(std::string s) { return text(std::move(s)) | color(C(157, 174, 187)); }
-Element accent(std::string s) { return text(std::move(s)) | color(C(102, 222, 207)) | bold; }
-Element violet(std::string s) { return text(std::move(s)) | color(C(190, 169, 235)); }
-Element amber(std::string s) { return text(std::move(s)) | color(C(240, 190, 117)); }
+Element muted(std::string s) { return text(std::move(s)) | color(C(160, 177, 188)); }
+Element accent(std::string s) { return text(std::move(s)) | color(C(104, 220, 190)) | bold; }
+Element violet(std::string s) { return text(std::move(s)) | color(C(174, 166, 207)); }
+Element amber(std::string s) { return text(std::move(s)) | color(C(245, 183, 111)) | bold; }
 
 Element panel(std::string title, Elements lines) {
   Elements all;
   all.push_back(text(std::move(title)) | bold | color(C(232, 241, 246)));
   all.push_back(separator() | color(C(61, 93, 107)));
   for (auto& line : lines) all.push_back(std::move(line));
-  return vbox(std::move(all)) | borderRounded | color(C(65, 103, 116)) |
-         bgcolor(C(20, 31, 41)) | flex;
+  return vbox(std::move(all)) | borderRounded | color(C(59, 105, 113)) |
+         bgcolor(C(19, 30, 39)) | flex;
 }
 
 std::string get_string(const json& j, const std::string& key, const std::string& fallback = "") {
@@ -214,7 +215,7 @@ Component make_labeled_input(const std::string& label, std::string* value,
                              const std::string& placeholder = "") {
   auto input = Input(value, placeholder);
   return Renderer(input, [label, input] {
-    return vbox({text(label) | bold | color(C(190, 169, 235)), input->Render()});
+    return vbox({text(label) | bold | color(C(104, 220, 190)), input->Render()});
   });
 }
 
@@ -249,9 +250,13 @@ int main(int argc, char** argv) {
   int setup_tab = 0;
 
   // Setup fields
-  std::string provider_search, provider_slug, model_search, model_id;
-  std::string api_name = "Custom API", api_url, api_key, api_protocol = "openai-compatible";
-  std::string hf_link, hf_file, hf_token, local_gguf;
+  std::string provider_search = get_string(app_state, "api_vendor"), provider_slug = get_string(app_state, "api_vendor");
+  std::string model_search, model_id = get_string(app_state, "model");
+  std::string api_name = get_string(app_state, "connection_name", "Custom API");
+  std::string api_url = get_string(app_state, "base_url");
+  std::string api_key = get_string(app_state, "api_key");
+  std::string api_protocol = get_string(app_state, "api_provider", "openai-compatible");
+  std::string hf_link, hf_file, hf_token, local_gguf = get_string(app_state, "model_path");
   std::string setup_feedback = "Wybierz dostawcę API albo przejdź do HF / pliku GGUF.";
 
   // Workspace fields
@@ -387,7 +392,7 @@ int main(int argc, char** argv) {
       if (result.contains("path")) local_gguf = get_string(result, "path");
     } else setup_feedback = status_text;
   });
-  auto hf_activate = Button("AKTYWUJ POBRANY MODEL (WINDOWS)", [&] {
+  auto hf_activate = Button("AKTYWUJ POBRANY MODEL", [&] {
     auto result = call({{"action", "activate_local"}, {"path", local_gguf}});
     if (!result.empty()) {
       app_state = result.value("config", app_state);
@@ -429,7 +434,7 @@ int main(int argc, char** argv) {
   auto setup_event_tree = Container::Vertical({setup_tab_buttons, setup_tabs});
   auto setup_component = Renderer(setup_event_tree, [&] {
     return vbox({
-      header("POŁĄCZ SWOJĄ AI", "Pierwsze uruchomienie • API, repozytorium HF lub lokalny plik GGUF"),
+      header("POŁĄCZ SWOJĄ AI", "Pierwsze uruchomienie • API, Hugging Face albo lokalny GGUF na Windows / Termux ARM64"),
       hbox({setup_tab_api->Render(), setup_tab_hf->Render(), setup_tab_local->Render()}),
       setup_tabs->Render() | flex | yframe,
       panel("KATALOG DOSTAWCÓW", {
@@ -822,8 +827,11 @@ int main(int argc, char** argv) {
     : Container::Vertical({nav, tabs, quit_button});
   auto root = Renderer(root_container, [&] {
     const bool narrow = narrow_at_start;
+    const int pulse = animation_frame.load() % 4;
+    const Color live_color = pulse == 0 ? C(104, 220, 190) : pulse == 1 ? C(100, 177, 207) : pulse == 2 ? C(245, 183, 111) : C(174, 166, 207);
+    const Element live_indicator = text("●") | color(live_color);
     auto content = vbox({
-      hbox({text("321") | bold | color(C(102, 222, 207)),
+      hbox({live_indicator, text("321") | bold | color(C(104, 220, 190)),
             text(" CODE  /  AI WORKSPACE") | bold | color(C(235, 243, 247)),
             filler(),
             connected ? accent("● CONNECTED") : amber("● SETUP REQUIRED"),
@@ -837,7 +845,7 @@ int main(int argc, char** argv) {
 
     if (narrow) {
       return vbox({
-        hbox({text("321 CODE") | bold | color(C(102, 222, 207)),
+        hbox({live_indicator, text("321 CODE") | bold | color(C(104, 220, 190)),
               filler(), text(mobile_names[static_cast<std::size_t>(selected_page)]) | bold |
               color(C(190, 169, 235))}),
         mobile_nav->Render(),
@@ -861,6 +869,15 @@ int main(int argc, char** argv) {
   });
 
 
+  std::atomic<bool> animate{true};
+  std::thread animation_thread([&] {
+    while (animate.load()) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(520));
+      screen.Post([&] { animation_frame.fetch_add(1); });
+    }
+  });
   screen.Loop(root);
+  animate.store(false);
+  if (animation_thread.joinable()) animation_thread.join();
   return 0;
 }
