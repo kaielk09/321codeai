@@ -65,7 +65,7 @@ Element primary(std::string value) {
 Element lavender(std::string value) {
   return text(std::move(value)) | color(Color::RGB(190, 169, 235));
 }
-Element card(std::string heading, Elements lines, bool compact = false) {
+Element card(std::string heading, Elements lines) {
   Elements all;
   all.push_back(text(std::move(heading)) | bold | color(Color::RGB(225, 237, 245)));
   all.push_back(separator() | color(Color::RGB(57, 82, 96)));
@@ -232,7 +232,7 @@ int main() {
       nav->Render() | vscroll_indicator | frame | flex,
       separator() | color(Color::RGB(65, 116, 126)),
       text("CONNECTION") | bold | color(Color::RGB(100, 220, 207)),
-      text("● ") | color(Color::RGB(242, 190, 112)) | hbox({text("● ") | color(Color::RGB(242, 190, 112)), muted(provider)}),
+      hbox({text("● ") | color(Color::RGB(242, 190, 112)), muted(provider)}),
       muted(model_id.empty() ? "No model selected" : model_id),
       separator() | color(Color::RGB(65, 116, 126)),
       muted("C++ EDITION"),
