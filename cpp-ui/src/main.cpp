@@ -223,7 +223,7 @@ Element header(const std::string& title, const std::string& subtitle) {
   return vbox({
     text(title) | bold | color(C(241, 247, 250)),
     muted(subtitle),
-    separator() | color(C(66, 116, 127))
+    separator() | color(C(65, 108, 118))
   });
 }
 } // namespace
@@ -450,7 +450,7 @@ int main(int argc, char** argv) {
   auto overview = Renderer([&] {
     const bool narrow = Terminal::Size().dimx < 105;
     auto connection_card = panel("AKTYWNE POŁĄCZENIE", {
-      accent(current_provider()), text(current_model()) | color(C(218, 231, 238)),
+      accent(current_provider()), text(current_model()) | color(C(220, 232, 236)),
       connected ? accent("● POŁĄCZONO") : amber("● BRAK POŁĄCZENIA")
     });
     auto models_card = panel("BIBLIOTEKA MODELI", {
@@ -531,7 +531,7 @@ int main(int argc, char** argv) {
     rows.push_back(agent_pending ? amber("PROPOZYCJA OCZEKUJE NA TWOJĄ ZGODĘ") : muted("Brak oczekującej propozycji."));
     for (const auto& item : proposal_files) {
       rows.push_back(text((item.value("exists", false) ? "UPDATE  " : "CREATE  ") +
-        get_string(item, "path")) | color(C(102, 222, 207)));
+        get_string(item, "path")) | color(C(104, 220, 190)));
     }
     return vbox({
       header("AGENT PROGRAMISTYCZNY", "Analiza → propozycja → kontrola → zatwierdzenie"),
@@ -627,7 +627,7 @@ int main(int argc, char** argv) {
       header("MODELE", "Zarządzaj lokalną biblioteką. Odłączenie nie usuwa plików."),
       hbox({refresh_models->Render(), detach_model->Render()}),
       panel("ZAPISANE MODELE", std::move(rows)) | flex,
-      text("WYBIERZ MODEL Z LISTY") | bold | color(C(190, 169, 235)),
+      text("WYBIERZ MODEL Z LISTY") | bold | color(C(169, 180, 202)),
       model_menu->Render() | size(HEIGHT, LESS_THAN, 9),
       managed_model_path_input->Render(),
       activate_saved_model->Render()
@@ -715,7 +715,7 @@ int main(int argc, char** argv) {
     for (const auto& item : history) {
       const auto role = get_string(item, "role");
       rows.push_back(text((role == "user" ? "TY  › " : "AI  › ") + get_string(item, "content")) |
-                      color(role == "user" ? C(240, 190, 117) : C(190, 169, 235)));
+                      color(role == "user" ? C(240, 190, 117) : C(169, 180, 202)));
     }
     if (rows.empty()) rows.push_back(muted("Brak zapisanej historii."));
     return vbox({
@@ -836,9 +836,9 @@ int main(int argc, char** argv) {
             filler(),
             connected ? accent("● CONNECTED") : amber("● SETUP REQUIRED"),
             narrow ? text("") : quit_button->Render()}) |
-        borderRounded | bgcolor(C(19, 31, 42)),
+        borderRounded | bgcolor(C(21, 33, 43)),
       tabs->Render() | flex | yframe,
-      separator() | color(C(62, 97, 109)),
+      separator() | color(C(58, 101, 111)),
       hbox({muted(status_text), filler(),
             narrow ? quit_button->Render() : muted("Menu ↑/↓ • ENTER • WYJDŹ")})
     }) | flex;
@@ -847,25 +847,25 @@ int main(int argc, char** argv) {
       return vbox({
         hbox({live_indicator, text("321 CODE") | bold | color(C(104, 220, 190)),
               filler(), text(mobile_names[static_cast<std::size_t>(selected_page)]) | bold |
-              color(C(190, 169, 235))}),
+              color(C(169, 180, 202))}),
         mobile_nav->Render(),
         content | flex
-      }) | bgcolor(C(10, 17, 24)) | color(C(231, 240, 245)) | flex;
+      }) | bgcolor(C(12, 19, 26)) | color(C(231, 240, 245)) | flex;
     }
     return hbox({
       vbox({
-        text("321 CODE") | bold | color(C(102, 222, 207)),
+        text("321 CODE") | bold | color(C(104, 220, 190)),
         muted("DEVELOPER WORKSPACE"),
-        separator() | color(C(62, 97, 109)),
-        text("WORKSPACE") | bold | color(C(102, 222, 207)),
+        separator() | color(C(58, 101, 111)),
+        text("WORKSPACE") | bold | color(C(104, 220, 190)),
         nav->Render() | vscroll_indicator | frame | flex,
-        separator() | color(C(62, 97, 109)),
+        separator() | color(C(58, 101, 111)),
         connected ? accent("● MODEL ONLINE") : amber("● NOT CONNECTED"),
         muted(current_provider()),
         muted(current_model())
-      }) | size(WIDTH, EQUAL, 27) | borderRounded | bgcolor(C(17, 27, 37)),
+      }) | size(WIDTH, EQUAL, 27) | borderRounded | bgcolor(C(17, 29, 38)),
       content | flex
-    }) | bgcolor(C(10, 17, 24)) | color(C(231, 240, 245)) | flex;
+    }) | bgcolor(C(12, 19, 26)) | color(C(231, 240, 245)) | flex;
   });
 
 
