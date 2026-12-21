@@ -1,284 +1,726 @@
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <iostream>
 #include <string>
+#include <thread>
 #include <vector>
 
+#include <nlohmann/json.hpp>
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/screen_interactive.hpp>
 #include <ftxui/dom/elements.hpp>
 
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
 namespace fs = std::filesystem;
+using json = nlohmann::json;
 using namespace ftxui;
 
 namespace {
-const std::vector<std::string> pages = {
-    "Overview", "AI Chat", "Choose AI", "Agent", "Code Editor",
-    "Projects", "Models", "Model Manager", "Roblox Studio",
-    "API Connections", "Terminal", "History", "Settings"
+const std::vector<std::string> page_names = {
+    "Setup AI", "Overview", "Chat", "Agent", "Code Editor", "Projects",
+    "Models", "API Connections", "Terminal", "History", "Settings", "Roblox Studio"
 };
-const std::vector<std::string> short_pages = {
-    "Home", "Chat", "AI", "Agent", "Editor", "Projects", "Models",
-    "Manage", "Roblox", "API", "Terminal", "History", "Settings"
+const std::vector<std::string> mobile_names = {
+    "Setup", "Home", "Chat", "Agent", "Editor", "Projects",
+    "Models", "API", "Terminal", "History", "Settings", "Roblox"
 };
 
-std::string data_dir() {
-#ifdef _WIN32
-  if (const char* p = std::getenv("LOCALAPPDATA"))
-    return std::string(p) + "\\321Code\\data";
-#else
-  if (const char* p = std::getenv("XDG_DATA_HOME"))
-    return std::string(p) + "/321Code/data";
-  if (const char* h = std::getenv("HOME"))
-    return std::string(h) + "/.local/share/321code/data";
-#endif
-  return ".";
+std::string executable_dir;
+std::string python_command;
+std::atomic<unsigned long long> request_counter{0};
+json app_state = json::object();
+json providers = json::array();
+json model_files = json::array();
+json history = json::array();
+json project_files = json::array();
+json proposal_files = json::array();
+std::string project_languages;
+std::string system_profile;
+std::string chat_log;
+std::string status_text = "Uruchamianie...";
+bool connected = false;
+bool agent_pending = false;
+
+Color C(int r, int g, int b) { return Color::RGB(r, g, b); }
+Element muted(std::string s) { return text(std::move(s)) | color(C(157, 174, 187)); }
+Element accent(std::string s) { return text(std::move(s)) | color(C(102, 222, 207)) | bold; }
+Element violet(std::string s) { return text(std::move(s)) | color(C(190, 169, 235)); }
+Element amber(std::string s) { return text(std::move(s)) | color(C(240, 190, 117)); }
+
+Element panel(std::string title, Elements lines) {
+  Elements all;
+  all.push_back(text(std::move(title)) | bold | color(C(232, 241, 246)));
+  all.push_back(separator() | color(C(61, 93, 107)));
+  for (auto& line : lines) all.push_back(std::move(line));
+  return vbox(std::move(all)) | borderRounded | color(C(65, 103, 116)) |
+         bgcolor(C(20, 31, 41)) | flex;
 }
 
-std::vector<fs::path> find_models() {
-  std::vector<fs::path> found;
-  const fs::path root = fs::path(data_dir()) / "models";
-  std::error_code ec;
-  if (!fs::exists(root, ec)) return found;
-  for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end;
-       it != end && !ec; it.increment(ec)) {
-    if (it->is_symlink(ec)) {
-      if (it->is_directory(ec)) it.disable_recursion_pending();
-      continue;
-    }
-    if (it->is_regular_file(ec)) {
-      const auto ext = it->path().extension().string();
-      if (ext == ".gguf" || ext == ".bin" || ext == ".safetensors")
-        found.push_back(it->path());
+std::string get_string(const json& j, const std::string& key, const std::string& fallback = "") {
+  if (!j.is_object() || !j.contains(key) || j[key].is_null()) return fallback;
+  if (j[key].is_string()) return j[key].get<std::string>();
+  return j[key].dump();
+}
+
+std::string shell_quote_posix(const std::string& value) {
+  std::string out = "'";
+  for (char c : value) {
+    if (c == '\'') out += "'\\''";
+    else out += c;
+  }
+  out += "'";
+  return out;
+}
+
+std::string quote_windows(const std::string& value) {
+  std::string out = "\"";
+  unsigned slashes = 0;
+  for (char c : value) {
+    if (c == '\\') { ++slashes; continue; }
+    if (c == '"') {
+      out.append(slashes * 2 + 1, '\\');
+      out += '"';
+      slashes = 0;
+    } else {
+      out.append(slashes, '\\');
+      slashes = 0;
+      out += c;
     }
   }
-  std::sort(found.begin(), found.end());
-  return found;
+  out.append(slashes * 2, '\\');
+  out += '"';
+  return out;
 }
 
-Element muted(std::string value) {
-  return text(std::move(value)) | color(Color::RGB(151, 166, 181));
+std::string python_path() {
+  if (!python_command.empty()) return python_command;
+  if (const char* env = std::getenv("321_CODE_PYTHON")) {
+    if (*env) return env;
+  }
+#ifdef _WIN32
+  return "python.exe";
+#else
+  return "python";
+#endif
 }
-Element primary(std::string value) {
-  return text(std::move(value)) | color(Color::RGB(100, 220, 207)) | bold;
+
+int spawn_python(const fs::path& script, const fs::path& request, const fs::path& response) {
+  const std::string py = python_path();
+  const std::string s = script.string(), in = request.string(), out = response.string();
+#ifdef _WIN32
+  std::vector<const char*> args{py.c_str(), s.c_str(), in.c_str(), out.c_str(), nullptr};
+  return static_cast<int>(_spawnv(_P_WAIT, py.c_str(), args.data()));
+#else
+  pid_t pid = fork();
+  if (pid < 0) return -1;
+  if (pid == 0) {
+    execlp(py.c_str(), py.c_str(), s.c_str(), in.c_str(), out.c_str(), static_cast<char*>(nullptr));
+    _exit(127);
+  }
+  int result = 0;
+  if (waitpid(pid, &result, 0) < 0) return -1;
+  return WIFEXITED(result) ? WEXITSTATUS(result) : 128;
+#endif
 }
-Element lavender(std::string value) {
-  return text(std::move(value)) | color(Color::RGB(190, 169, 235));
+
+json rpc(const json& request) {
+  static const fs::path temp_root = fs::temp_directory_path() / "321-code-rpc";
+  std::error_code ec;
+  fs::create_directories(temp_root, ec);
+  const auto id = std::to_string(
+      std::chrono::steady_clock::now().time_since_epoch().count()) + "-" +
+      std::to_string(request_counter.fetch_add(1));
+  const fs::path request_file = temp_root / (id + ".request.json");
+  const fs::path response_file = temp_root / (id + ".response.json");
+  const fs::path script = fs::path(executable_dir) / "backend_rpc.py";
+  if (!fs::exists(script)) {
+    return {{"ok", false}, {"error", "Nie znaleziono backend_rpc.py obok programu: " + script.string()}};
+  }
+  try {
+    {
+      std::ofstream out(request_file, std::ios::binary);
+      if (!out) throw std::runtime_error("Nie można utworzyć pliku żądania RPC.");
+      out << request.dump(2);
+    }
+    const int code = spawn_python(script, request_file, response_file);
+    if (!fs::exists(response_file)) {
+      throw std::runtime_error("Backend nie zwrócił odpowiedzi (kod procesu " + std::to_string(code) + "). Sprawdź Pythona i zależności.");
+    }
+    std::ifstream in(response_file, std::ios::binary);
+    json result;
+    in >> result;
+    fs::remove(request_file, ec);
+    fs::remove(response_file, ec);
+    return result;
+  } catch (const std::exception& e) {
+    fs::remove(request_file, ec);
+    fs::remove(response_file, ec);
+    return {{"ok", false}, {"error", e.what()}};
+  }
 }
-Element card(std::string heading, Elements lines) {
-  Elements all;
-  all.push_back(text(std::move(heading)) | bold | color(Color::RGB(225, 237, 245)));
-  all.push_back(separator() | color(Color::RGB(57, 82, 96)));
-  for (auto& line : lines) all.push_back(std::move(line));
-  return vbox(std::move(all)) | borderRounded | color(Color::RGB(61, 91, 105)) |
-         bgcolor(Color::RGB(22, 32, 42)) | flex;
+
+json call(const json& request) {
+  auto result = rpc(request);
+  if (!result.value("ok", false)) {
+    status_text = get_string(result, "error", "Nieznany błąd backendu.");
+    return json::object();
+  }
+  status_text = "Gotowe";
+  return result.value("result", json::object());
 }
-Element heading(const std::string& title, const std::string& subtitle) {
-  return vbox({
-      text(title) | bold | color(Color::RGB(241, 247, 250)),
-      muted(subtitle),
-      separator() | color(Color::RGB(65, 116, 126))
+
+void refresh_bootstrap() {
+  auto data = call({{"action", "bootstrap"}});
+  if (data.empty()) return;
+  app_state = data.value("config", json::object());
+  providers = data.value("providers", json::array());
+  model_files = data.value("models", json::array());
+  history = data.value("history", json::array());
+  connected = app_state.value("connection_ok", false);
+  system_profile = data.value("profile", json::object()).dump(2);
+  project_files = data.value("project_files", json::array());
+  project_languages = data.value("project_languages", json::object()).dump(2);
+}
+
+std::string current_provider() { return get_string(app_state, "connection_name", "Nie połączono"); }
+std::string current_model() { return get_string(app_state, "model", "Brak aktywnego modelu"); }
+std::string json_lines(const json& arr, const std::string& field) {
+  std::string out;
+  if (!arr.is_array()) return "(brak danych)";
+  for (const auto& item : arr) {
+    std::string value = item.is_string() ? item.get<std::string>() : get_string(item, field, item.dump());
+    out += " • " + value + "\n";
+  }
+  return out.empty() ? "(pusto)" : out;
+}
+
+Component make_labeled_input(const std::string& label, std::string* value,
+                             const std::string& placeholder = "") {
+  auto input = Input(value, placeholder);
+  return Renderer(input, [label, input] {
+    return vbox({text(label) | bold | color(C(190, 169, 235)), input->Render()});
   });
 }
-Element chip(std::string label, Color colour) {
-  return text("  " + label + "  ") | bold | color(colour) |
-         bgcolor(Color::RGB(34, 49, 59));
-}
 
-Element page_content(int page, bool narrow, const std::vector<fs::path>& models,
-                     const std::string& provider, const std::string& model_id) {
-  Elements body;
-  const auto model_count = std::to_string(models.size());
-  switch (page) {
-    case 0:
-      auto active_ai = card("ACTIVE AI", {primary(provider), muted(model_id.empty() ? "No model selected" : model_id),
-        chip("NOT CONNECTED", Color::RGB(242, 190, 112))});
-      auto model_library = card("MODEL LIBRARY", {primary(model_count + " model file(s) found"),
-        muted("GGUF / BIN / SAFETENSORS"), muted(data_dir() + "/models")});
-      if (narrow) {
-        body.push_back(vbox({active_ai, model_library}) | flex);
-      } else {
-        body.push_back(hbox({active_ai, model_library}) | flex);
-      }
-      if (narrow) {
-        body.push_back(card("QUICK ACCESS", {primary("1  Chat    2  Choose AI    3  Agent"),
-          primary("4  Editor  5  Projects     6  Models"),
-          muted("Use number keys or LEFT / RIGHT to change pages.")}));
-      } else {
-        body.push_back(hbox({
-          card("AI CHAT", {text("Conversation workspace"), muted("Prompts, context and saved history"), lavender("Open: AI Chat")}),
-          card("PROJECT AGENT", {text("Review proposed code changes"), muted("Approval before writing files"), lavender("Open: Agent")}),
-          card("CODE EDITOR", {text("Browse and edit source files"), muted("Inspect before saving"), lavender("Open: Code Editor")})
-        }));
-      }
-      body.push_back(card("WORKSPACE STATUS", {
-        muted("The C++ interface is a native terminal UI for Windows CMD and Android Termux."),
-        muted("This build is a responsive interface shell; backend actions are not all migrated yet."),
-        chip("C++ / FTXUI", Color::RGB(100, 220, 207))
-      }));
-      break;
-    case 1:
-      body = {
-        card("CONVERSATION", {primary("AI chat workspace"),
-          muted("The C++ chat client is not connected to api_client.py yet."),
-          muted("No message will be sent from this screen in this build.")}),
-        card("CHAT CONTROLS", {text("Composer / attachments / history"),
-          muted("These controls need the shared C++ backend bridge before they can be enabled.")})
-      };
-      break;
-    case 2:
-      body = {
-        card("CHOOSE YOUR AI SOURCE", {primary("API provider and model catalogue"),
-          text("Local GGUF model"), text("Hugging Face repository / GGUF"),
-          muted("The current C++ setup form is not yet connected to the tested Python setup flow.")}),
-        card("CURRENT CONNECTION", {text("Provider: " + provider),
-          text("Model: " + (model_id.empty() ? "Not selected" : model_id)),
-          muted("Choose AI is currently informational in this C++ build.")})
-      };
-      break;
-    case 3:
-      body = {card("PROJECT AGENT", {primary("Analyze → propose → review → approve"),
-        text("Project scanning and safe proposal validation exist in the Python backend."),
-        muted("The C++ screen does not call those actions yet; no files are changed here.")})};
-      break;
-    case 4:
-      body = {card("CODE EDITOR", {primary("Project file editor"),
-        text("Open / edit / save source files"),
-        muted("Editor actions are not connected in this C++ build.")})};
-      break;
-    case 5:
-      body = {card("PROJECTS", {primary("Project workspace"),
-        text("Select a folder and inspect source files"),
-        muted("Project scanning is available in the existing Python app, not wired to this screen.")})};
-      break;
-    case 6: {
-      Elements entries;
-      if (models.empty()) entries.push_back(muted("No model files found in " + data_dir() + "/models"));
-      for (const auto& model : models)
-        entries.push_back(text("◆  " + model.filename().string()) | color(Color::RGB(100, 220, 207)));
-      body = {card("LOCAL MODEL FILES  •  " + model_count, std::move(entries))};
-      body.push_back(muted("Detection only — selecting and starting a model is not implemented here."));
-      break;
-    }
-    case 7:
-      body = {card("MODEL MANAGER", {text("Disconnect the active model without deleting its files."),
-        muted("Persistent model selection is not connected in this C++ build.")})};
-      break;
-    case 8:
-      body = {card("ROBLOX STUDIO", {primary("Optional local Studio integration"),
-        text("The existing Python edition contains the MCP connection and approval flow."),
-        muted("This C++ screen does not connect to Roblox Studio.")})};
-      break;
-    case 9:
-      body = {card("API CONNECTIONS", {primary("Provider catalogue / model search / custom endpoint"),
-        text("Base URL • Model ID • API key • connection test"),
-        muted("The API catalogue and client exist in Python; C++ forms and requests are not connected.")})};
-      break;
-    case 10:
-      body = {card("TERMINAL", {primary("Restricted diagnostics"),
-        text("Commands are not executed by this C++ screen."),
-        muted("The existing Python edition has a limited allow-list of diagnostic commands.")})};
-      break;
-    case 11:
-      body = {card("CHAT HISTORY", {text("Saved conversations are stored locally by the Python edition."),
-        muted("History loading is not connected to this C++ screen.")})};
-      break;
-    default:
-      body = {card("SETTINGS", {primary("Workspace preferences"),
-        text("Project limits • approval rules • system profile"),
-        muted("Settings persistence and hardware detection are not connected in this C++ build.")})};
-      break;
-  }
-  return vbox(std::move(body)) | flex | yframe;
+Element header(const std::string& title, const std::string& subtitle) {
+  return vbox({
+    text(title) | bold | color(C(241, 247, 250)),
+    muted(subtitle),
+    separator() | color(C(66, 116, 127))
+  });
 }
-}  // namespace
+} // namespace
 
-int main() {
+int main(int argc, char** argv) {
+  (void)argc;
+  fs::path executable = fs::absolute(argv[0]);
+  executable_dir = executable.parent_path().string();
+  if (executable_dir.empty()) executable_dir = fs::current_path().string();
+
   auto screen = ScreenInteractive::Fullscreen();
-  int selected_page = 0;
-  std::string status = "Workspace ready";
-  std::string provider = "Not connected";
-  std::string model_id;
-  const auto models = find_models();
-  auto nav = Menu(&pages, &selected_page);
+  refresh_bootstrap();
+  int selected_page = connected ? 1 : 0;
+  int setup_tab = 0;
 
-  auto root = Renderer(nav, [&] {
-    const auto width = Terminal::Size().dimx;
-    const bool narrow = width < 104;
-    const auto current_title = pages[static_cast<std::size_t>(selected_page)];
+  // Setup fields
+  std::string provider_search, provider_slug, model_search, model_id;
+  std::string api_name = "Custom API", api_url, api_key, api_protocol = "openai-compatible";
+  std::string hf_link, hf_file, hf_token, local_gguf;
+  std::string setup_feedback = "Wybierz dostawcę API albo przejdź do HF / pliku GGUF.";
+
+  // Workspace fields
+  std::string chat_prompt, agent_task, project_path = get_string(app_state, "project_dir");
+  std::string editor_path, editor_content, terminal_command = "python --version";
+  std::string max_files = std::to_string(app_state.value("max_files", 20));
+  std::string max_actions = std::to_string(app_state.value("max_actions", 50));
+  bool require_approval = app_state.value("require_approval", true);
+  std::string api_search, api_model_search, api_name_edit, api_url_edit, api_key_edit, api_protocol_edit;
+  std::string api_model_edit, selected_vendor = get_string(app_state, "api_vendor");
+
+  auto provider_search_input = Input(&provider_search, "Szukaj: OpenRouter, Groq, DeepSeek...");
+  auto provider_slug_input = Input(&provider_slug, "Slug dostawcy (np. openrouter)");
+  auto model_search_input = Input(&model_search, "Filtruj modele...");
+  auto model_id_input = Input(&model_id, "Dokładny Model ID");
+  auto api_name_input = Input(&api_name, "Nazwa połączenia");
+  auto api_url_input = Input(&api_url, "https://...");
+  InputOption secret_option;
+  secret_option.password = true;
+  auto api_key_input = Input(&api_key, "Klucz API (ukryty)", secret_option);
+  auto api_protocol_input = Input(&api_protocol, "openai-compatible / anthropic / gemini / ollama");
+  auto hf_link_input = Input(&hf_link, "https://huggingface.co/owner/repository");
+  auto hf_file_input = Input(&hf_file, "model-Q4_K_M.gguf (opcjonalnie)");
+  auto hf_token_input = Input(&hf_token, "Token HF (opcjonalny)", secret_option);
+  auto local_model_input = Input(&local_gguf, "/ścieżka/do/modelu.gguf");
+
+  auto chat_input = Input(&chat_prompt, "Napisz wiadomość i naciśnij Enter lub WYŚLIJ");
+  auto agent_input = Input(&agent_task, "Opisz zmianę, którą ma przygotować agent");
+  auto project_input = Input(&project_path, "/ścieżka/do/folderu/projektu");
+  auto editor_path_input = Input(&editor_path, "ścieżka względna, np. src/main.cpp");
+  auto editor_input = Input(&editor_content, "Treść pliku (jedna linia; użyj edytora zewnętrznego dla wielu linii)");
+  auto terminal_input = Input(&terminal_command, "Dozwolona komenda diagnostyczna");
+  auto max_files_input = Input(&max_files, "20");
+  auto max_actions_input = Input(&max_actions, "50");
+
+  auto api_search_input = Input(&api_search, "Szukaj dostawcy");
+  auto api_model_search_input = Input(&api_model_search, "Szukaj modelu");
+  auto api_name_edit_input = Input(&api_name_edit, "Nazwa");
+  auto api_url_edit_input = Input(&api_url_edit, "Base URL");
+  auto api_key_edit_input = Input(&api_key_edit, "Klucz API", secret_option);
+  auto api_protocol_edit_input = Input(&api_protocol_edit, "Protokół");
+  auto api_model_edit_input = Input(&api_model_edit, "Model ID");
+
+  auto nav = Menu(&page_names, &selected_page);
+  std::vector<Component> page_components;
+
+  // Setup / first-run wizard.
+  auto provider_load = Button("ZAŁADUJ DOSTAWCĘ", [&] {
+    const std::string slug = provider_slug.empty() ? provider_search : provider_slug;
+    auto data = call({{"action", "providers"}, {"query", slug}});
+    auto list = data.value("providers", json::array());
+    if (list.empty()) { setup_feedback = "Nie znaleziono dostawcy. Wpisz fragment nazwy lub slug."; return; }
+    const auto item = list.front();
+    provider_slug = get_string(item, "slug");
+    api_name = get_string(item, "name", "Custom API");
+    api_url = get_string(item, "base_url");
+    api_protocol = get_string(item, "protocol", "openai-compatible");
+    selected_vendor = provider_slug;
+    setup_feedback = get_string(item, "notes", "Dostawca załadowany.");
+    auto models = call({{"action", "models"}, {"provider", provider_slug}});
+    auto rows = models.value("models", json::array());
+    if (!rows.empty()) model_id = get_string(rows.front(), "id");
+  });
+  auto refresh_providers = Button("ODŚWIEŻ KATALOG ONLINE", [&] {
+    auto data = call({{"action", "refresh_catalog"}});
+    if (!data.empty()) {
+      providers = data.value("items", json::array());
+      setup_feedback = "Katalog odświeżony: " + std::to_string(data.value("providers", 0)) +
+                       " dostawców, " + std::to_string(data.value("offers", 0)) + " modeli.";
+    }
+  });
+  auto test_api = Button("TESTUJ API I POŁĄCZ", [&] {
+    auto result = call({{"action", "test_api"}, {"vendor", provider_slug},
+      {"name", api_name}, {"base_url", api_url}, {"model", model_id},
+      {"api_key", api_key}, {"protocol", api_protocol}});
+    if (!result.empty() && result.value("ok", false)) {
+      app_state = result.value("config", app_state);
+      connected = true;
+      setup_feedback = "Połączono. " + get_string(result, "answer");
+      refresh_bootstrap();
+      selected_page = 1;
+    } else setup_feedback = status_text;
+  });
+  auto hf_download = Button("POBIERZ MODEL Z HUGGING FACE", [&] {
+    auto result = call({{"action", "download_hf"}, {"link", hf_link},
+      {"filename", hf_file}, {"token", hf_token}});
+    if (!result.empty()) {
+      model_files = result.value("models", model_files);
+      setup_feedback = get_string(result, "note", "Model pobrany do biblioteki.");
+    } else setup_feedback = status_text;
+  });
+  auto local_import = Button("DODAJ LOKALNY GGUF DO BIBLIOTEKI", [&] {
+    auto result = call({{"action", "import_gguf"}, {"path", local_gguf}});
+    if (!result.empty()) {
+      model_files = result.value("models", model_files);
+      setup_feedback = "Dodano plik do biblioteki. Aktywacja wymaga zgodnego silnika lokalnego.";
+    } else setup_feedback = status_text;
+  });
+
+  auto setup_api = Container::Vertical({
+    provider_search_input, provider_slug_input, provider_load, refresh_providers,
+    model_search_input, model_id_input, api_name_input, api_url_input,
+    api_protocol_input, api_key_input, test_api
+  });
+  auto setup_hf = Container::Vertical({hf_link_input, hf_file_input, hf_token_input, hf_download});
+  auto setup_local = Container::Vertical({local_model_input, local_import});
+  auto setup_tabs = Container::Tab({setup_api, setup_hf, setup_local}, &setup_tab);
+  auto setup_component = Renderer(setup_tabs, [&] {
+    Elements tab_labels;
+    tab_labels.push_back(text(setup_tab == 0 ? "[ API ]" : "  API  ") | bold | color(C(102, 222, 207)));
+    tab_labels.push_back(text(setup_tab == 1 ? "[ HUGGING FACE ]" : "  HUGGING FACE  ") | bold | color(C(190, 169, 235)));
+    tab_labels.push_back(text(setup_tab == 2 ? "[ LOCAL GGUF ]" : "  LOCAL GGUF  ") | bold | color(C(240, 190, 117)));
+    return vbox({
+      header("POŁĄCZ SWOJĄ AI", "Pierwsze uruchomienie • API, repozytorium HF lub lokalny plik GGUF"),
+      hbox(std::move(tab_labels)) | borderRounded,
+      setup_tabs->Render() | flex,
+      panel("KATALOG DOSTAWCÓW", {
+        muted("Dostępnych dostawców w pamięci: " + std::to_string(providers.size())),
+        muted("Wpisz fragment nazwy lub slug i wybierz ZAŁADUJ DOSTAWCĘ."),
+        muted("Po załadowaniu możesz poprawić URL, protokół i Model ID.")
+      }),
+      panel("STATUS", {text(setup_feedback) | color(C(240, 190, 117))})
+    }) | flex;
+  });
+  page_components.push_back(setup_component);
+
+  // Overview
+  auto overview = Renderer([&] {
+    return vbox({
+      header("WITAJ W 321 CODE", "Twoje środowisko programistyczne AI • C++ / Windows CMD / Termux"),
+      hbox({
+        panel("AKTYWNE POŁĄCZENIE", {
+          accent(current_provider()), text(current_model()) | color(C(218, 231, 238)),
+          connected ? accent("● POŁĄCZONO") : amber("● BRAK POŁĄCZENIA")
+        }),
+        panel("BIBLIOTEKA MODELI", {
+          accent(std::to_string(model_files.size()) + " zapisanych modeli"),
+          muted("Pliki modelu nie są usuwane przy odłączeniu.")
+        })
+      }) | flex,
+      hbox({
+        panel("CZAT AI", {text("Rozmawiaj z wybranym modelem."), violet("Przejdź do zakładki Chat.")}),
+        panel("AGENT", {text("Analiza projektu i propozycje zmian."), violet("Zatwierdzenie wymagane przed zapisem.")}),
+        panel("EDYTOR", {text("Otwieranie i zapisywanie plików."), violet("Zmiany pozostają pod Twoją kontrolą.")})
+      }) | flex,
+      panel("SPRZĘT I ŚRODOWISKO", {muted(system_profile)}),
+      panel("STATUS", {muted(status_text)})
+    }) | flex | yframe;
+  });
+  page_components.push_back(overview);
+
+  // Chat
+  auto send_chat = Button("WYŚLIJ", [&] {
+    if (chat_prompt.empty()) return;
+    chat_log += "\n\nTY  › " + chat_prompt + "\n\n321 CODE AI  › ";
+    auto result = call({{"action", "chat"}, {"prompt", chat_prompt}});
+    if (!result.empty()) {
+      chat_log += get_string(result, "answer", "(pusta odpowiedź)");
+      history = result.value("history", history);
+    } else chat_log += "BŁĄD: " + status_text;
+    chat_prompt.clear();
+  });
+  auto clear_chat = Button("NOWA ROZMOWA", [&] {
+    auto result = call({{"action", "clear_history"}});
+    if (!result.empty()) { history = json::array(); chat_log.clear(); status_text = "Historia wyczyszczona."; }
+  });
+  auto chat_page = Container::Vertical({chat_input, send_chat, clear_chat});
+  page_components.push_back(Renderer(chat_page, [&] {
+    return vbox({
+      header("AI CHAT", current_provider() + "  •  " + current_model()),
+      panel("ROZMOWA", {paragraph(chat_log.empty() ? "Historia pojawi się tutaj po wysłaniu pierwszej wiadomości." : chat_log)}) | flex,
+      hbox({chat_input->Render() | flex, send_chat->Render()}),
+      hbox({clear_chat->Render(), muted("Wiadomości są zapisywane lokalnie.")})
+    }) | flex;
+  }));
+
+  // Agent
+  auto run_agent = Button("ANALIZUJ I PRZYGOTUJ PROPOZYCJĘ", [&] {
+    auto result = call({{"action", "agent_propose"}, {"project", project_path}, {"task", agent_task}});
+    if (!result.empty()) {
+      proposal_files = result.value("files", json::array());
+      agent_pending = !proposal_files.empty();
+      status_text = get_string(result, "summary", "Propozycja przygotowana.");
+    }
+  });
+  auto apply_agent = Button("ZATWIERDŹ I ZAPISZ ZMIANY", [&] {
+    if (!agent_pending) { status_text = "Brak propozycji do zastosowania."; return; }
+    auto result = call({{"action", "agent_apply"}});
+    if (!result.empty()) {
+      agent_pending = false;
+      status_text = "Zapisano plików: " + std::to_string(result.value("count", 0)) +
+                    ". Kopia: " + get_string(result, "backup", "brak");
+      auto scan = call({{"action", "project_scan"}, {"path", project_path}});
+      project_files = scan.value("files", project_files);
+    }
+  });
+  auto agent_page = Container::Vertical({project_input, agent_input, run_agent, apply_agent});
+  page_components.push_back(Renderer(agent_page, [&] {
+    Elements rows;
+    rows.push_back(muted("Folder projektu: " + project_path));
+    rows.push_back(muted("Zadanie: " + agent_task));
+    rows.push_back(agent_pending ? amber("PROPOZYCJA OCZEKUJE NA TWOJĄ ZGODĘ") : muted("Brak oczekującej propozycji."));
+    for (const auto& item : proposal_files) {
+      rows.push_back(text((item.value("exists", false) ? "UPDATE  " : "CREATE  ") +
+        get_string(item, "path")) | color(C(102, 222, 207)));
+    }
+    return vbox({
+      header("AGENT PROGRAMISTYCZNY", "Analiza → propozycja → kontrola → zatwierdzenie"),
+      project_input->Render(), agent_input->Render(),
+      hbox({run_agent->Render(), apply_agent->Render()}),
+      panel("PROPOZYCJA ZMIAN", std::move(rows)) | flex,
+      muted("Agent nie uruchamia wygenerowanego kodu. Pliki są zapisywane dopiero po Twoim zatwierdzeniu.")
+    }) | flex;
+  }));
+
+  // Code editor
+  auto open_file = Button("OTWÓRZ PLIK", [&] {
+    auto result = call({{"action", "read_file"}, {"project", project_path}, {"path", editor_path}});
+    if (!result.empty()) editor_content = get_string(result, "content");
+  });
+  auto save_file = Button("ZAPISZ PLIK", [&] {
+    auto result = call({{"action", "write_file"}, {"project", project_path},
+      {"path", editor_path}, {"content", editor_content}, {"overwrite", true}});
+    if (!result.empty()) {
+      project_files = result.value("files", project_files);
+      status_text = "Zapisano: " + editor_path;
+    }
+  });
+  auto editor_page = Container::Vertical({project_input, editor_path_input, open_file, editor_input, save_file});
+  page_components.push_back(Renderer(editor_page, [&] {
+    return vbox({
+      header("EDYTOR KODU", "Otwieraj i zapisuj pliki w wybranym projekcie"),
+      project_input->Render(),
+      editor_path_input->Render(),
+      hbox({open_file->Render(), save_file->Render()}),
+      editor_input->Render() | flex,
+      muted("Uwaga: pole edycji terminalowej jest jednoliniowe. Do dużych plików użyj zewnętrznego edytora.")
+    }) | flex;
+  }));
+
+  // Projects
+  auto scan_project = Button("SKANUJ PROJEKT", [&] {
+    auto result = call({{"action", "set_project"}, {"path", project_path}});
+    if (!result.empty()) {
+      project_files = result.value("files", json::array());
+      project_languages = result.value("languages", json::object()).dump(2);
+      status_text = "Projekt: " + get_string(result, "path");
+    }
+  });
+  auto projects_page = Container::Vertical({project_input, scan_project});
+  page_components.push_back(Renderer(projects_page, [&] {
+    Elements rows;
+    rows.push_back(muted("Folder: " + project_path));
+    rows.push_back(violet("Języki projektu:"));
+    rows.push_back(muted(project_languages));
+    for (const auto& item : project_files) rows.push_back(text("  • " + item.get<std::string>()));
+    return vbox({
+      header("PROJEKTY", "Wybierz folder, przejrzyj pliki i ustaw kontekst agenta"),
+      project_input->Render(), scan_project->Render(),
+      panel("PLIKI PROJEKTU", std::move(rows)) | flex
+    }) | flex;
+  }));
+
+  // Models
+  auto refresh_models = Button("ODŚWIEŻ BIBLIOTEKĘ", [&] {
+    auto result = call({{"action", "models"}});
+    if (!result.empty()) model_files = result.value("models", model_files);
+  });
+  auto detach_model = Button("ODŁĄCZ AKTYWNY MODEL", [&] {
+    auto result = call({{"action", "detach_model"}});
+    if (!result.empty()) {
+      app_state = result.value("config", app_state);
+      connected = false;
+      status_text = "Model odłączony. Pliki modeli pozostają na dysku.";
+      selected_page = 0;
+    }
+  });
+  auto models_page = Container::Vertical({refresh_models, detach_model});
+  page_components.push_back(Renderer(models_page, [&] {
+    Elements rows;
+    for (const auto& item : model_files) {
+      rows.push_back(accent(get_string(item, "name", "Model")));
+      rows.push_back(muted(get_string(item, "path")));
+    }
+    if (rows.empty()) rows.push_back(muted("Biblioteka jest pusta."));
+    return vbox({
+      header("MODELE", "Zarządzaj lokalną biblioteką. Odłączenie nie usuwa plików."),
+      hbox({refresh_models->Render(), detach_model->Render()}),
+      panel("ZAPISANE MODELE", std::move(rows)) | flex
+    }) | flex;
+  }));
+
+  // API Connections
+  auto load_api_vendor = Button("ZAŁADUJ DANE DOSTAWCY", [&] {
+    auto data = call({{"action", "providers"}, {"query", api_search}});
+    auto list = data.value("providers", json::array());
+    if (list.empty()) { status_text = "Nie znaleziono dostawcy."; return; }
+    const auto item = list.front();
+    selected_vendor = get_string(item, "slug");
+    api_name_edit = get_string(item, "name");
+    api_url_edit = get_string(item, "base_url");
+    api_protocol_edit = get_string(item, "protocol");
+    auto models = call({{"action", "models"}, {"provider", selected_vendor}, {"query", api_model_search}});
+    auto model_rows = models.value("models", json::array());
+    if (!model_rows.empty()) api_model_edit = get_string(model_rows.front(), "id");
+    status_text = get_string(item, "notes", "Dane dostawcy załadowane.");
+  });
+  auto test_api_edit = Button("TESTUJ I POŁĄCZ", [&] {
+    auto result = call({{"action", "test_api"}, {"vendor", selected_vendor},
+      {"name", api_name_edit}, {"base_url", api_url_edit}, {"model", api_model_edit},
+      {"api_key", api_key_edit}, {"protocol", api_protocol_edit}});
+    if (!result.empty()) {
+      app_state = result.value("config", app_state);
+      connected = true;
+      status_text = "Połączenie API aktywne.";
+    }
+  });
+  auto save_api_edit = Button("ZAPISZ USTAWIENIA API", [&] {
+    auto result = call({{"action", "save_api"}, {"vendor", selected_vendor},
+      {"name", api_name_edit}, {"base_url", api_url_edit}, {"model", api_model_edit},
+      {"api_key", api_key_edit}, {"protocol", api_protocol_edit}});
+    if (!result.empty()) {
+      app_state = result.value("config", app_state);
+      connected = false;
+      status_text = "Ustawienia zapisane. Wykonaj test połączenia.";
+    }
+  });
+  auto api_page = Container::Vertical({
+    api_search_input, load_api_vendor, api_model_search_input, api_name_edit_input,
+    api_url_edit_input, api_model_edit_input, api_protocol_edit_input, api_key_edit_input,
+    test_api_edit, save_api_edit
+  });
+  page_components.push_back(Renderer(api_page, [&] {
+    return vbox({
+      header("POŁĄCZENIA API", "Katalog dostawców, wyszukiwanie modeli i własny endpoint"),
+      api_search_input->Render(), load_api_vendor->Render(),
+      api_model_search_input->Render(),
+      api_name_edit_input->Render(), api_url_edit_input->Render(),
+      api_model_edit_input->Render(), api_protocol_edit_input->Render(),
+      api_key_edit_input->Render(),
+      hbox({test_api_edit->Render(), save_api_edit->Render()}),
+      muted("Wybrany dostawca: " + selected_vendor)
+    }) | flex;
+  }));
+
+  // Terminal
+  auto run_terminal = Button("URUCHOM DOZWOLONĄ DIAGNOSTYKĘ", [&] {
+    auto result = call({{"action", "terminal"}, {"command", terminal_command}});
+    if (!result.empty()) status_text = get_string(result, "output", "") +
+      "\nKod wyjścia: " + std::to_string(result.value("exit_code", 0));
+  });
+  auto terminal_page = Container::Vertical({terminal_input, run_terminal});
+  page_components.push_back(Renderer(terminal_page, [&] {
+    return vbox({
+      header("TERMINAL", "Ograniczone komendy diagnostyczne — bez dowolnego wykonywania poleceń"),
+      terminal_input->Render(), run_terminal->Render(),
+      panel("WYNIK", {paragraph(status_text)}) | flex,
+      muted("Dozwolone: git status, git log -5 --oneline, python --version, py --version, ls -la, dir.")
+    }) | flex;
+  }));
+
+  // History
+  auto refresh_history = Button("ODŚWIEŻ HISTORIĘ", [&] { refresh_bootstrap(); });
+  auto clear_history_button = Button("WYCZYŚĆ HISTORIĘ", [&] {
+    auto result = call({{"action", "clear_history"}});
+    if (!result.empty()) history = json::array();
+  });
+  auto history_page = Container::Vertical({refresh_history, clear_history_button});
+  page_components.push_back(Renderer(history_page, [&] {
+    Elements rows;
+    for (const auto& item : history) {
+      const auto role = get_string(item, "role");
+      rows.push_back(text((role == "user" ? "TY  › " : "AI  › ") + get_string(item, "content")) |
+                      color(role == "user" ? C(240, 190, 117) : C(190, 169, 235)));
+    }
+    if (rows.empty()) rows.push_back(muted("Brak zapisanej historii."));
+    return vbox({
+      header("HISTORIA", "Ostatnie rozmowy zapisane lokalnie"),
+      hbox({refresh_history->Render(), clear_history_button->Render()}),
+      panel("ROZMOWY", std::move(rows)) | flex
+    }) | flex;
+  }));
+
+  // Settings
+  auto save_settings = Button("ZAPISZ USTAWIENIA", [&] {
+    try {
+      auto result = call({{"action", "settings"},
+        {"max_files", std::stoi(max_files)}, {"max_actions", std::stoi(max_actions)},
+        {"require_approval", require_approval}});
+      if (!result.empty()) app_state = result.value("config", app_state);
+    } catch (...) { status_text = "Limity muszą być liczbami."; }
+  });
+  auto settings_page = Container::Vertical({max_files_input, max_actions_input, save_settings});
+  page_components.push_back(Renderer(settings_page, [&] {
+    return vbox({
+      header("USTAWIENIA", "Limity pracy agenta i wykryte środowisko"),
+      max_files_input->Render(), max_actions_input->Render(),
+      save_settings->Render(),
+      panel("SYSTEM", {muted(system_profile)}),
+      muted("Zatwierdzanie zmian agenta jest zawsze wymagane w tej wersji.")
+    }) | flex;
+  }));
+
+  // Roblox Studio / MCP status
+  auto roblox_page = Renderer([&] {
+    return vbox({
+      header("ROBLOX STUDIO", "Integracja projektowa i narzędzia MCP"),
+      panel("STATUS INTEGRACJI", {
+        muted("Konfiguracja MCP pozostaje w mcp_servers.json w folderze aplikacji."),
+        muted("W tej wersji C++ nie uruchamia jeszcze serwerów MCP ani poleceń Roblox Studio."),
+        amber("Nie pokazujemy fikcyjnego statusu połączenia.")
+      }),
+      panel("CO MOŻNA ZROBIĆ", {
+        text("• Skonfiguruj serwer MCP zgodnie z dokumentacją narzędzia."),
+        text("• Nie wklejaj tokenów ani kluczy API do publicznych repozytoriów."),
+        text("• Funkcja wymaga osobnego adaptera MCP dla interfejsu C++.")
+      })
+    }) | flex;
+  });
+  page_components.push_back(roblox_page);
+
+  auto tabs = Container::Tab(page_components, &selected_page);
+  auto root_container = Container::Vertical({nav, tabs});
+  auto root = Renderer(root_container, [&] {
+    const int width = Terminal::Size().dimx;
+    const bool narrow = width < 105;
     auto content = vbox({
-      heading(current_title, "321 Code  /  Developer workspace"),
-      page_content(selected_page, narrow, models, provider, model_id),
-      separator() | color(Color::RGB(54, 83, 96)),
-      hbox({primary("321 CODE"), muted("  •  " + status), filler(),
-            muted(narrow ? "←/→ pages  •  1-9 jump  •  Q quit" : "↑/↓ navigate  •  ENTER open  •  Q quit")})
-    }) | borderRounded | color(Color::RGB(63, 101, 116)) |
-       bgcolor(Color::RGB(13, 20, 28)) | flex;
+      hbox({text("321") | bold | color(C(102, 222, 207)),
+            text(" CODE  /  AI WORKSPACE") | bold | color(C(235, 243, 247)),
+            filler(),
+            connected ? accent("● CONNECTED") : amber("● SETUP REQUIRED")}) |
+        borderRounded | bgcolor(C(19, 31, 42)),
+      tabs->Render() | flex,
+      separator() | color(C(62, 97, 109)),
+      hbox({muted(status_text), filler(),
+            muted(narrow ? "←/→ • 1-9 • Q" : "↑/↓ menu • ENTER • [ ] zmiana zakładki • Q wyjście")})
+    }) | flex;
 
     if (narrow) {
       return vbox({
-        hbox({text("321") | bold | color(Color::RGB(100, 220, 207)),
-              text(" CODE") | bold | color(Color::RGB(238, 245, 249)),
-              filler(), chip("MOBILE", Color::RGB(100, 220, 207))}),
-        hbox({muted("PAGE"), text("  " + short_pages[static_cast<std::size_t>(selected_page)]) | bold,
-              filler(), muted(std::to_string(selected_page + 1) + "/" + std::to_string(pages.size()))}),
+        hbox({text("321 CODE") | bold | color(C(102, 222, 207)),
+              filler(), text(mobile_names[static_cast<std::size_t>(selected_page)]) | bold |
+              color(C(190, 169, 235))}),
         content | flex
-      }) | bgcolor(Color::RGB(9, 15, 22)) | flex;
+      }) | bgcolor(C(10, 17, 24)) | color(C(231, 240, 245)) | flex;
     }
-
-    auto sidebar = vbox({
-      hbox({text("321") | bold | color(Color::RGB(100, 220, 207)),
-            text(" CODE") | bold | color(Color::RGB(238, 245, 249))}),
-      muted("AI DEVELOPER WORKSPACE"),
-      separator() | color(Color::RGB(65, 116, 126)),
-      text("WORKSPACE") | bold | color(Color::RGB(100, 220, 207)),
-      nav->Render() | vscroll_indicator | frame | flex,
-      separator() | color(Color::RGB(65, 116, 126)),
-      text("CONNECTION") | bold | color(Color::RGB(100, 220, 207)),
-      hbox({text("● ") | color(Color::RGB(242, 190, 112)), muted(provider)}),
-      muted(model_id.empty() ? "No model selected" : model_id),
-      separator() | color(Color::RGB(65, 116, 126)),
-      muted("C++ EDITION"),
-      muted("Windows CMD / Termux")
-    }) | borderRounded | color(Color::RGB(61, 91, 105)) |
-         bgcolor(Color::RGB(17, 26, 35)) | size(WIDTH, EQUAL, 29);
-
-    return hbox({sidebar, content | flex}) | bgcolor(Color::RGB(9, 15, 22)) |
-           color(Color::RGB(231, 240, 245)) | flex;
+    return hbox({
+      vbox({
+        text("321 CODE") | bold | color(C(102, 222, 207)),
+        muted("DEVELOPER WORKSPACE"),
+        separator() | color(C(62, 97, 109)),
+        text("WORKSPACE") | bold | color(C(102, 222, 207)),
+        nav->Render() | vscroll_indicator | frame | flex,
+        separator() | color(C(62, 97, 109)),
+        connected ? accent("● MODEL ONLINE") : amber("● NOT CONNECTED"),
+        muted(current_provider()),
+        muted(current_model())
+      }) | size(WIDTH, EQUAL, 27) | borderRounded | bgcolor(C(17, 27, 37)),
+      content | flex
+    }) | bgcolor(C(10, 17, 24)) | color(C(231, 240, 245)) | flex;
   });
 
   root = CatchEvent(root, [&](Event event) {
-    if (event == Event::Character('q') || event == Event::Character('Q') ||
-        event == Event::Escape) {
+    if (event == Event::Character('q') || event == Event::Character('Q') || event == Event::Escape) {
       screen.Exit();
       return true;
     }
     if (event == Event::ArrowRight || event == Event::Character(']')) {
-      selected_page = (selected_page + 1) % static_cast<int>(pages.size());
-      status = "Page changed";
+      selected_page = (selected_page + 1) % static_cast<int>(page_names.size());
       return true;
     }
     if (event == Event::ArrowLeft || event == Event::Character('[')) {
-      selected_page = (selected_page + static_cast<int>(pages.size()) - 1) %
-                      static_cast<int>(pages.size());
-      status = "Page changed";
+      selected_page = (selected_page + static_cast<int>(page_names.size()) - 1) %
+                      static_cast<int>(page_names.size());
       return true;
     }
     if (event.is_character()) {
       const std::string key = event.character();
       if (key.size() == 1 && key[0] >= '1' && key[0] <= '9') {
-        const int index = key[0] - '1';
-        if (index < static_cast<int>(pages.size())) {
-          selected_page = index;
-          status = "Page changed";
-          return true;
-        }
-      }
-      if (key == "0") {
-        selected_page = 9;
-        status = "Page changed";
+        int index = key[0] - '1';
+        if (index < static_cast<int>(page_names.size())) selected_page = index;
         return true;
       }
+      if (key == "0") { selected_page = 9; return true; }
     }
     return false;
   });
