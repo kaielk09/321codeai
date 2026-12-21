@@ -1,7 +1,7 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -Eeuo pipefail
 APP_HOME="$HOME/.local/share/321code"
-BIN_DIR="\${PREFIX:?Termux PREFIX is not set}/bin"
+BIN_DIR="$PREFIX/bin"
 WRAPPER="$BIN_DIR/321"
 SOURCE_URL="https://codeload.github.com/kaielk09/321codeai/tar.gz/refs/heads/main"
 fail() { echo; echo "Instalacja 321 Code nie powiodła się. Sprawdź komunikat błędu powyżej."; exit 1; }
@@ -25,9 +25,7 @@ rm -rf "$backup"
 if [ -d "$APP_HOME" ]; then mv "$APP_HOME" "$backup"; fi
 mkdir -p "$(dirname "$APP_HOME")"
 if ! mv "$source_dir" "$APP_HOME"; then
-  rm -rf "$APP_HOME"
-  [ ! -d "$backup" ] || mv "$backup" "$APP_HOME"
-  exit 1
+  rm -rf "$APP_HOME"; [ ! -d "$backup" ] || mv "$backup" "$APP_HOME"; exit 1
 fi
 if ! python -m venv "$APP_HOME/.venv"; then
   rm -rf "$APP_HOME"; [ ! -d "$backup" ] || mv "$backup" "$APP_HOME"
@@ -44,9 +42,9 @@ cat > "$tmp/321" <<'WRAPPER'
 #!/data/data/com.termux/files/usr/bin/bash
 set -Eeuo pipefail
 APP_HOME="$HOME/.local/share/321code"
-ACTION="$(printf '%s' "\${1:-}" | tr '[:upper:]' '[:lower:]')"
+ACTION="$(printf '%s' "$*" | awk '{print tolower($1)}')"
 if [ "$ACTION" = "uninstall" ]; then
-  rm -f "\${PREFIX:?}/bin/321"
+  rm -f "$PREFIX/bin/321"
   rm -rf "$APP_HOME"
   echo "321 Code odinstalowany."
   exit 0
