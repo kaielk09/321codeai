@@ -263,6 +263,8 @@ int main(int argc, char** argv) {
   std::string api_search, api_model_search, api_name_edit, api_url_edit, api_key_edit, api_protocol_edit;
   std::string api_model_edit, selected_vendor = get_string(app_state, "api_vendor");
   std::string managed_model_path;
+  std::vector<std::string> model_labels;
+  int selected_model_index = 0;
   std::string mcp_name = "Roblox Studio", mcp_command = "npx", mcp_args, mcp_tool_name, mcp_tool_arguments = "{}";
   std::string mcp_status_text = "Nie połączono z serwerem MCP.";
   json mcp_tools = json::array();
@@ -297,6 +299,16 @@ int main(int argc, char** argv) {
   auto max_files_input = Input(&max_files, "20", one_line_option);
   auto max_actions_input = Input(&max_actions, "50", one_line_option);
   auto managed_model_path_input = Input(&managed_model_path, "Ścieżka do GGUF z biblioteki", one_line_option);
+  auto update_model_labels = [&] {
+    model_labels.clear();
+    for (const auto& item : model_files) {
+      model_labels.push_back(get_string(item, "name", "Model") + "  •  " + get_string(item, "path"));
+    }
+    if (model_labels.empty()) selected_model_index = 0;
+    else if (selected_model_index >= static_cast<int>(model_labels.size())) selected_model_index = static_cast<int>(model_labels.size()) - 1;
+  };
+  update_model_labels();
+  auto model_menu = Menu(&model_labels, &selected_model_index);
   auto mcp_name_input = Input(&mcp_name, "Nazwa serwera, np. Roblox Studio", one_line_option);
   auto mcp_command_input = Input(&mcp_command, "Komenda, np. npx / node / python", one_line_option);
   auto mcp_args_input = Input(&mcp_args, "Argumenty komendy, np. -y pakiet-mcp", one_line_option);
@@ -365,6 +377,7 @@ int main(int argc, char** argv) {
       {"filename", hf_file}, {"token", hf_token}});
     if (!result.empty()) {
       model_files = result.value("models", json::array());
+      update_model_labels();
       setup_feedback = get_string(result, "note", "Model pobrany do biblioteki.");
       if (result.contains("path")) local_gguf = get_string(result, "path");
     } else setup_feedback = status_text;
@@ -382,6 +395,7 @@ int main(int argc, char** argv) {
     auto result = call({{"action", "import_gguf"}, {"path", local_gguf}});
     if (!result.empty()) {
       model_files = result.value("models", json::array());
+      update_model_labels();
       setup_feedback = "Dodano GGUF do biblioteki.";
     } else setup_feedback = status_text;
   });
@@ -569,7 +583,7 @@ int main(int argc, char** argv) {
   // Models
   auto refresh_models = Button("ODŚWIEŻ BIBLIOTEKĘ", [&] {
     auto result = call({{"action", "models"}});
-    if (!result.empty()) model_files = result.value("models", model_files);
+    if (!result.empty()) { model_files = result.value("models", model_files); update_model_labels(); }
   });
   auto detach_model = Button("ODŁĄCZ AKTYWNY MODEL", [&] {
     auto result = call({{"action", "detach_model"}});
@@ -581,14 +595,17 @@ int main(int argc, char** argv) {
     }
   });
   auto activate_saved_model = Button("AKTYWUJ GGUF", [&] {
-    auto result = call({{"action", "activate_local"}, {"path", managed_model_path}});
+    const std::string selected_path = !managed_model_path.empty() ? managed_model_path :
+      (selected_model_index >= 0 && selected_model_index < static_cast<int>(model_files.size())
+        ? get_string(model_files[static_cast<std::size_t>(selected_model_index)], "path") : "");
+    auto result = call({{"action", "activate_local"}, {"path", selected_path}});
     if (!result.empty()) {
       app_state = result.value("config", app_state);
       connected = true;
       status_text = get_string(result, "answer", "Model lokalny aktywny.");
     }
   });
-  auto models_page = Container::Vertical({refresh_models, detach_model, managed_model_path_input, activate_saved_model});
+  auto models_page = Container::Vertical({refresh_models, detach_model, model_menu, managed_model_path_input, activate_saved_model});
   page_components.push_back(Renderer(models_page, [&] {
     Elements rows;
     for (const auto& item : model_files) {
@@ -600,6 +617,8 @@ int main(int argc, char** argv) {
       header("MODELE", "Zarządzaj lokalną biblioteką. Odłączenie nie usuwa plików."),
       hbox({refresh_models->Render(), detach_model->Render()}),
       panel("ZAPISANE MODELE", std::move(rows)) | flex,
+      text("WYBIERZ MODEL Z LISTY") | bold | color(C(190, 169, 235)),
+      model_menu->Render() | size(HEIGHT, LESS_THAN, 9),
       managed_model_path_input->Render(),
       activate_saved_model->Render()
     }) | flex;
