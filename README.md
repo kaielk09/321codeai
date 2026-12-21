@@ -31,7 +31,7 @@ curl -fsSL https://raw.githubusercontent.com/kaielk09/321codeai/main/install-ter
 bash install-321.sh
 ```
 
-Instalator pobiera pełny projekt i instaluje biblioteki Textual oraz MCP do środowiska Pythona Termux. Nie buduje C++ ani nie kompiluje aplikacji na telefonie.
+Instalator pobiera pełny projekt i instaluje Textual. MCP pozostaje opcjonalny, ponieważ jego zależności mogą wymagać kompilacji Rust niedostępnej w niektórych środowiskach Termux. Nie buduje C++ ani nie kompiluje aplikacji na telefonie.
 
 Uruchamianie:
 
@@ -52,7 +52,7 @@ Na Termux konfigurator domyślnie otwiera zakładkę API. Funkcje wymagające Wi
 - `main.py` — pełny interfejs Textual, konfigurator i workspace.
 - `api_client.py` — klient protokołów OpenAI-compatible, Anthropic, Gemini, Ollama i AI Horde.
 - `api_catalog.py` + `api_catalog.json` — katalog dostawców i modeli oraz odświeżanie list online.
-- `mcp_integration.py` — klient MCP dla Roblox Studio; zależność MCP jest instalowana razem z aplikacją.
+- `mcp_integration.py` — opcjonalny klient MCP dla Roblox Studio. Na wspieranym komputerze można doinstalować go poleceniem `python -m pip install '.[mcp]'`.
 - `termux_mode.py` — prosty tryb tekstowy dla telefonów / klawiatur ekranowych.
 - `cpp-ui/` — eksperymentalny interfejs FTXUI; ekrany nie mają jeszcze pełnego backendu.
 - `tests/` — testy funkcji projektu.
