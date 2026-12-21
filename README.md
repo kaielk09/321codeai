@@ -1,6 +1,6 @@
 # 321 Code AI
 
-321 Code AI to terminalowe środowisko programistyczne z **natywnym interfejsem C++20 / FTXUI** dla Windows CMD i Android Termux. Układ dopasowuje się do szerokości terminala: boczna nawigacja i karty na laptopie, układ pionowy i skróty klawiaturowe na telefonie.
+321 Code AI to terminalowe środowisko programistyczne z **natywnym interfejsem C++20 / FTXUI** dla Windows CMD i Android Termux. Układ wybiera się przy uruchomieniu: boczna nawigacja na laptopie oraz kompaktowe, trzyrzędowe zakładki w Termux. Kolory łączą morski turkus, stalowy błękit, grafit i ciepły bursztyn; subtelny wskaźnik statusu jest animowany.
 
 ## Funkcje interfejsu
 
@@ -57,12 +57,12 @@ Odinstalowanie:
 321 uninstall
 ~~~
 
-## Skróty nawigacji
+## Nawigacja
 
-- ↑ / ↓ — wybór sekcji w menu laptopowym.
-- ← / → lub [ / ] — poprzednia / następna sekcja.
-- 1–9 — szybki skok do sekcji.
-- Q lub Esc — wyjście.
+- Laptop / CMD: wybierz sekcję w bocznym menu strzałkami ↑ / ↓ i zatwierdź Enterem.
+- Telefon / Termux: wybierz zakładkę w jednym z trzech rzędów.
+- Przewijanie długich ekranów: strzałki i przewijanie terminala.
+- Wyjście: przycisk WYJDŹ.
 
 ## Ograniczenia platform
 
