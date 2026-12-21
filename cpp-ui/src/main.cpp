@@ -815,7 +815,11 @@ int main(int argc, char** argv) {
     Button("RBLX", [&] { selected_page = 11; })
   });
   auto mobile_nav = Container::Vertical({mobile_nav_row_1, mobile_nav_row_2, mobile_nav_row_3});
-  auto root_container = Container::Vertical({nav, tabs, mobile_nav});
+  auto quit_button = Button("WYJDŹ", [&] { screen.Exit(); });
+  const bool narrow_at_start = Terminal::Size().dimx < 105;
+  auto root_container = narrow_at_start
+    ? Container::Vertical({mobile_nav, tabs, quit_button})
+    : Container::Vertical({nav, tabs, quit_button});
   auto root = Renderer(root_container, [&] {
     const int width = Terminal::Size().dimx;
     const bool narrow = width < 105;
@@ -823,12 +827,13 @@ int main(int argc, char** argv) {
       hbox({text("321") | bold | color(C(102, 222, 207)),
             text(" CODE  /  AI WORKSPACE") | bold | color(C(235, 243, 247)),
             filler(),
-            connected ? accent("● CONNECTED") : amber("● SETUP REQUIRED")}) |
+            connected ? accent("● CONNECTED") : amber("● SETUP REQUIRED"),
+            quit_button->Render()}) |
         borderRounded | bgcolor(C(19, 31, 42)),
       tabs->Render() | flex,
       separator() | color(C(62, 97, 109)),
       hbox({muted(status_text), filler(),
-            muted(narrow ? "←/→ • 1-9 • Q" : "↑/↓ menu • ENTER • [ ] zmiana zakładki • Q wyjście")})
+            muted(narrow ? "Wybierz zakładkę powyżej" : "Menu ↑/↓ • ENTER • WYJDŹ")})
     }) | flex;
 
     if (narrow) {
@@ -856,31 +861,6 @@ int main(int argc, char** argv) {
     }) | bgcolor(C(10, 17, 24)) | color(C(231, 240, 245)) | flex;
   });
 
-  root = CatchEvent(root, [&](Event event) {
-    if (event == Event::Character('q') || event == Event::Character('Q') || event == Event::Escape) {
-      screen.Exit();
-      return true;
-    }
-    if (event == Event::ArrowRight || event == Event::Character(']')) {
-      selected_page = (selected_page + 1) % static_cast<int>(page_names.size());
-      return true;
-    }
-    if (event == Event::ArrowLeft || event == Event::Character('[')) {
-      selected_page = (selected_page + static_cast<int>(page_names.size()) - 1) %
-                      static_cast<int>(page_names.size());
-      return true;
-    }
-    if (event.is_character()) {
-      const std::string key = event.character();
-      if (key.size() == 1 && key[0] >= '1' && key[0] <= '9') {
-        int index = key[0] - '1';
-        if (index < static_cast<int>(page_names.size())) selected_page = index;
-        return true;
-      }
-      if (key == "0") { selected_page = 9; return true; }
-    }
-    return false;
-  });
 
   screen.Loop(root);
   return 0;
