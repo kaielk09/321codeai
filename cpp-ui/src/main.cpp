@@ -821,8 +821,7 @@ int main(int argc, char** argv) {
     ? Container::Vertical({mobile_nav, tabs, quit_button})
     : Container::Vertical({nav, tabs, quit_button});
   auto root = Renderer(root_container, [&] {
-    const int width = Terminal::Size().dimx;
-    const bool narrow = width < 105;
+    const bool narrow = narrow_at_start;
     auto content = vbox({
       hbox({text("321") | bold | color(C(102, 222, 207)),
             text(" CODE  /  AI WORKSPACE") | bold | color(C(235, 243, 247)),
