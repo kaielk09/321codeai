@@ -830,7 +830,7 @@ int main(int argc, char** argv) {
             connected ? accent("● CONNECTED") : amber("● SETUP REQUIRED"),
             narrow ? text("") : quit_button->Render()}) |
         borderRounded | bgcolor(C(19, 31, 42)),
-      tabs->Render() | flex,
+      tabs->Render() | flex | yframe,
       separator() | color(C(62, 97, 109)),
       hbox({muted(status_text), filler(),
             narrow ? quit_button->Render() : muted("Menu ↑/↓ • ENTER • WYJDŹ")})
