@@ -318,6 +318,25 @@ def dispatch(req: dict):
             _write(core.MODELS_FILE, models)
         return {"models": models}
 
+    if action == "activate_local":
+        if os.name != "nt":
+            raise RuntimeError("Aktywacja lokalnego GGUF na Termux wymaga jeszcze dołączonego silnika llama.cpp dla Android ARM64. Plik można pobrać i przechowywać w bibliotece.")
+        model_path = str(req.get("path", "")).strip()
+        process, answer = core.start_and_check_local(model_path, "")
+        model_file = Path(model_path).expanduser().resolve()
+        config.update({
+            "source": "local", "connection_name": model_file.stem, "model": "local-model",
+            "base_url": "http://127.0.0.1:8080/v1", "api_key": "",
+            "api_provider": "openai-compatible", "model_path": str(model_file),
+            "llama_server": str(core.ensure_llama_runtime()), "connection_ok": True,
+        })
+        _write(core.CONFIG_FILE, config)
+        models = _read(core.MODELS_FILE, [])
+        if not any(item.get("path") == str(model_file) for item in models):
+            models.append({"name": model_file.stem, "path": str(model_file), "source": "local"})
+            _write(core.MODELS_FILE, models)
+        return {"ok": True, "answer": answer, "config": config}
+
     if action == "download_hf":
         link = str(req.get("link", "")).strip()
         filename = str(req.get("filename", "")).strip()
