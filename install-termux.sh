@@ -45,6 +45,10 @@ curl -fL --retry 3 --retry-delay 2 "$BINARY_URL" -o "$tmp/321-code-ui.tar.gz"
 mkdir -p "$tmp/native"
 tar -xzf "$tmp/321-code-ui.tar.gz" -C "$tmp/native"
 test -x "$tmp/native/321-code-ui"
+test -x "$tmp/native/runtime/llama.cpp/llama-server" || {
+  echo "Paczka nie zawiera llama-server ARM64. Stara instalacja nie zostanie naruszona."
+  exit 1
+}
 
 echo "Instalowanie aplikacji..."
 rm -rf "$backup"
@@ -56,10 +60,6 @@ if ! mv "$source_dir" "$APP_HOME"; then
   exit 1
 fi
 install -m 755 "$tmp/native/321-code-ui" "$APP_HOME/321-code-ui"
-test -x "$tmp/native/runtime/llama.cpp/llama-server" || {
-  echo "Paczka nie zawiera llama-server ARM64. Instalacja przerwana, aby nie udawać obsługi lokalnych GGUF."
-  exit 1
-}
 mkdir -p "$DATA_RUNTIME"
 install -m 755 "$tmp/native/runtime/llama.cpp/llama-server" "$DATA_RUNTIME/llama-server"
 
