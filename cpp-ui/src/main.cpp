@@ -791,7 +791,26 @@ int main(int argc, char** argv) {
   }));
 
   auto tabs = Container::Tab(page_components, &selected_page);
-  auto root_container = Container::Vertical({nav, tabs});
+  auto mobile_nav_row_1 = Container::Horizontal({
+    Button("SET", [&] { selected_page = 0; }),
+    Button("HOME", [&] { selected_page = 1; }),
+    Button("CHAT", [&] { selected_page = 2; }),
+    Button("AGT", [&] { selected_page = 3; })
+  });
+  auto mobile_nav_row_2 = Container::Horizontal({
+    Button("EDIT", [&] { selected_page = 4; }),
+    Button("PROJ", [&] { selected_page = 5; }),
+    Button("MOD", [&] { selected_page = 6; }),
+    Button("API", [&] { selected_page = 7; })
+  });
+  auto mobile_nav_row_3 = Container::Horizontal({
+    Button("TERM", [&] { selected_page = 8; }),
+    Button("HIST", [&] { selected_page = 9; }),
+    Button("SETT", [&] { selected_page = 10; }),
+    Button("RBLX", [&] { selected_page = 11; })
+  });
+  auto mobile_nav = Container::Vertical({mobile_nav_row_1, mobile_nav_row_2, mobile_nav_row_3});
+  auto root_container = Container::Vertical({nav, tabs, mobile_nav});
   auto root = Renderer(root_container, [&] {
     const int width = Terminal::Size().dimx;
     const bool narrow = width < 105;
@@ -812,6 +831,7 @@ int main(int argc, char** argv) {
         hbox({text("321 CODE") | bold | color(C(102, 222, 207)),
               filler(), text(mobile_names[static_cast<std::size_t>(selected_page)]) | bold |
               color(C(190, 169, 235))}),
+        mobile_nav->Render(),
         content | flex
       }) | bgcolor(C(10, 17, 24)) | color(C(231, 240, 245)) | flex;
     }
