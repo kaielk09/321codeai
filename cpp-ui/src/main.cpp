@@ -15,7 +15,11 @@
 #include <ftxui/dom/elements.hpp>
 
 #ifdef _WIN32
+#define NOMINMAX
 #include <windows.h>
+#ifdef RGB
+#undef RGB
+#endif
 #include <process.h>
 #else
 #include <sys/types.h>
