@@ -91,12 +91,15 @@ Element page_content(int page, bool narrow, const std::vector<fs::path>& models,
   const auto model_count = std::to_string(models.size());
   switch (page) {
     case 0:
-      body.push_back(hbox({
-        card("ACTIVE AI", {primary(provider), muted(model_id.empty() ? "No model selected" : model_id),
-          chip("NOT CONNECTED", Color::RGB(242, 190, 112))}),
-        card("MODEL LIBRARY", {primary(model_count + " model file(s) found"),
-          muted("GGUF / BIN / SAFETENSORS"), muted(data_dir() + "/models")})
-      }) | flex);
+      auto active_ai = card("ACTIVE AI", {primary(provider), muted(model_id.empty() ? "No model selected" : model_id),
+        chip("NOT CONNECTED", Color::RGB(242, 190, 112))});
+      auto model_library = card("MODEL LIBRARY", {primary(model_count + " model file(s) found"),
+        muted("GGUF / BIN / SAFETENSORS"), muted(data_dir() + "/models")});
+      if (narrow) {
+        body.push_back(vbox({active_ai, model_library}) | flex);
+      } else {
+        body.push_back(hbox({active_ai, model_library}) | flex);
+      }
       if (narrow) {
         body.push_back(card("QUICK ACCESS", {primary("1  Chat    2  Choose AI    3  Agent"),
           primary("4  Editor  5  Projects     6  Models"),
