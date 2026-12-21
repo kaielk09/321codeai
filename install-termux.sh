@@ -1,6 +1,7 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -Eeuo pipefail
 APP_HOME="$HOME/.local/share/321code"
+backup="$APP_HOME.backup"
 export XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 DATA_RUNTIME="$XDG_DATA_HOME/321Code/runtime/llama.cpp"
 BIN_DIR="$PREFIX/bin"
@@ -9,9 +10,14 @@ SOURCE_URL="https://codeload.github.com/kaielk09/321codeai/tar.gz/refs/heads/mai
 BINARY_URL="https://github.com/kaielk09/321codeai/releases/download/termux-latest/321-code-ui-aarch64.tar.gz"
 
 fail() {
+  code=$?
+  if [ -n "${backup:-}" ] && [ -d "$backup" ]; then
+    rm -rf "$APP_HOME"
+    mv "$backup" "$APP_HOME" || true
+  fi
   echo
-  echo "Instalacja 321 Code nie powiodła się. Sprawdź komunikat błędu powyżej."
-  exit 1
+  echo "Instalacja 321 Code nie powiodła się. Przywrócono poprzednią wersję, jeśli była dostępna."
+  exit "$code"
 }
 trap fail ERR
 
@@ -24,7 +30,6 @@ pkg update -y
 pkg install -y python python-pip curl tar
 
 tmp="$(mktemp -d)"
-backup="$APP_HOME.backup"
 trap 'rm -rf "$tmp"' EXIT
 
 echo "Pobieranie pełnego projektu 321 Code AI..."
