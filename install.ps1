@@ -39,6 +39,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Nie udało się przygotować pip." }
     & $venvPython -m pip install -e $appDir
     if ($LASTEXITCODE -ne 0) { throw "Instalacja backendu nie powiodła się." }
+    Write-Host "Instalowanie dodatku MCP dla Roblox Studio..." -ForegroundColor Yellow
+    & $venvPython -m pip install "mcp>=1.2,<2"
+    if ($LASTEXITCODE -ne 0) { Write-Warning "Dodatek MCP nie został zainstalowany. Możesz doinstalować go później: python -m pip install 'mcp>=1.2,<2'." }
 
     Write-Host "[4/5] Pobieram natywny interfejs C++ x64..." -ForegroundColor Yellow
     $nativeZip = Join-Path $tempRoot "321-code-ui-windows-x64.zip"
