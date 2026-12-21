@@ -34,7 +34,7 @@ test -s "$source_dir/main.py"
 test -s "$source_dir/api_client.py"
 
 echo "Instalowanie interfejsu Textual (bez opcjonalnego MCP/Rust)..."
-python -m pip install --upgrade pip
+# Termux zarządza własnym pip. Nie próbuj go aktualizować.
 python -m pip install --only-binary=:all: "textual>=1.0,<2.0"
 
 echo "Instalowanie plików aplikacji..."
