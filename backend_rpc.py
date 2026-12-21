@@ -434,9 +434,11 @@ def dispatch(req: dict):
 
     if action == "activate_local":
         model_path = str(req.get("path", "")).strip()
-        runtime = core.ensure_llama_runtime()
-        process, answer = core.start_and_check_local(model_path, str(runtime))
         model_file = Path(model_path).expanduser().resolve()
+        if not model_file.is_file() or model_file.suffix.lower() != ".gguf":
+            raise ValueError("Wskaż istniejący plik .gguf.")
+        runtime = core.ensure_llama_runtime()
+        process, answer = core.start_and_check_local(str(model_file), str(runtime))
         config.update({
             "source": "local", "connection_name": model_file.stem, "model": "local-model",
             "base_url": "http://127.0.0.1:8080/v1", "api_key": "",
