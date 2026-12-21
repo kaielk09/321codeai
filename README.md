@@ -1,69 +1,92 @@
 # 321 Code AI
 
-321 Code AI to terminalowe środowisko programistyczne z pełnym interfejsem Textual. Aplikacja ma dwa główne ekrany:
-- **Konfigurator AI** — trzy zakładki: lokalny GGUF, katalog dostawców API oraz Hugging Face.
-- **Workspace** — Chat, Agent, Code Editor, Projects, Models, API Connections, Terminal, Settings, History i Roblox Studio (MCP).
+321 Code AI to terminalowe środowisko programistyczne z **natywnym interfejsem C++20 / FTXUI** dla Windows CMD i Android Termux. Układ dopasowuje się do szerokości terminala: boczna nawigacja i karty na laptopie, układ pionowy i skróty klawiaturowe na telefonie.
 
-Główną aplikacją jest `main.py` wraz z modułami `api_client.py`, `api_catalog.py` i `mcp_integration.py`. Interfejs C++ w `cpp-ui/` jest eksperymentalnym szkieletem i nie zastępuje jeszcze funkcji Pythona. Domyślne instalatory uruchamiają pełną aplikację Textual.
+## Funkcje interfejsu
+
+- **Konfigurator AI** — dostawcy API, wyszukiwanie modeli, własny endpoint, Hugging Face i lokalne pliki GGUF.
+- **Workspace** — Overview, Chat, Agent, Code Editor, Projects, Models, API Connections, Terminal, History, Settings i Roblox Studio.
+- **Backend** — backend_rpc.py łączy C++ UI z istniejącymi usługami Pythona: katalogiem modeli, klientem API, historią, projektami i bezpiecznym agentem.
+- **Bezpieczne zmiany projektu** — agent przygotowuje propozycję; zapis następuje dopiero po osobnym zatwierdzeniu.
+- **Odłączanie modelu** — odłącza aktywne połączenie, ale nie kasuje plików z biblioteki.
+
+Interfejs użytkownika działa w C++/FTXUI. Python jest usługową warstwą backendu i nie uruchamia starego GUI Textual.
 
 ## Windows CMD
 
-Wymagany Python 3.10+ oraz Python Launcher (`py`).
+Wymagany Python 3.10+ oraz Python Launcher (py).
 
 1. Pobierz repozytorium i rozpakuj je.
-2. Uruchom `install.bat`.
+2. Uruchom install.bat.
 3. Otwórz nowe CMD i wpisz:
 
-```cmd
+~~~cmd
 321 code
-```
+~~~
 
-Instalator pobiera źródła z GitHub, tworzy środowisko Python w `%LOCALAPPDATA%\321Code\app\.venv` i instaluje zależności. Nie kompiluje C++.
+Instalator przygotowuje prywatne środowisko backendu, pobiera gotowy plik C++ x64 z GitHub Releases i konfiguruje polecenie 321.
 
 ## Android Termux
 
 W Termux wpisz:
 
-```bash
+~~~bash
 pkg update -y
 pkg install -y curl
 curl -fsSL https://raw.githubusercontent.com/kaielk09/321codeai/main/install-termux.sh -o install-321.sh
 bash install-321.sh
-```
+~~~
 
-Instalator pobiera pełny projekt i instaluje Textual. MCP pozostaje opcjonalny, ponieważ jego zależności mogą wymagać kompilacji Rust niedostępnej w niektórych środowiskach Termux. Nie buduje C++ ani nie kompiluje aplikacji na telefonie.
+Instalator pobiera gotowy plik C++ ARM64 z GitHub Releases. Nie kompiluje kodu na telefonie. Python dostarcza backend, a ekran i nawigacja pozostają w C++.
 
 Uruchamianie:
 
-```bash
+~~~bash
 321 code
-```
+~~~
 
 Odinstalowanie:
 
-```bash
+~~~bash
 321 uninstall
-```
+~~~
 
-Na Termux konfigurator domyślnie otwiera zakładkę API. Funkcje wymagające Windows (lokalny silnik GGUF, okna wyboru plików i Roblox Studio na komputerze) pozostają niedostępne na Androidzie.
+## Skróty nawigacji
+
+- ↑ / ↓ — wybór sekcji w menu laptopowym.
+- ← / → lub [ / ] — poprzednia / następna sekcja.
+- 1–9 — szybki skok do sekcji.
+- Q lub Esc — wyjście.
+
+## Ograniczenia platform
+
+- API, chat, historia, projekty, edytor, agent i diagnostyka korzystają ze wspólnego backendu.
+- Lokalna aktywacja GGUF korzysta obecnie z przygotowanego runtime llama.cpp dla Windows x64. W Termux pliki GGUF można dodać do biblioteki lub pobrać z HF, ale lokalna inferencja wymaga jeszcze osobnego runtime Android ARM64.
+- Integracja Roblox Studio MCP pozostaje funkcją do przeniesienia do trwałego adaptera C++; ekran nie udaje aktywnego połączenia.
+- Terminal wykonuje tylko ograniczoną listę komend diagnostycznych.
 
 ## Struktura projektu
 
-- `main.py` — pełny interfejs Textual, konfigurator i workspace.
-- `api_client.py` — klient protokołów OpenAI-compatible, Anthropic, Gemini, Ollama i AI Horde.
-- `api_catalog.py` + `api_catalog.json` — katalog dostawców i modeli oraz odświeżanie list online.
-- `mcp_integration.py` — opcjonalny klient MCP dla Roblox Studio. Na wspieranym komputerze można doinstalować go poleceniem `python -m pip install '.[mcp]'`.
-- `termux_mode.py` — prosty tryb tekstowy dla telefonów / klawiatur ekranowych.
-- `cpp-ui/` — eksperymentalny interfejs FTXUI; ekrany nie mają jeszcze pełnego backendu.
-- `tests/` — testy funkcji projektu.
+- cpp-ui/ — natywny interfejs C++20 / FTXUI.
+- backend_rpc.py — most JSON RPC używany przez interfejs C++.
+- main.py — współdzielone funkcje projektu, bezpieczeństwa agenta i runtime llama.cpp; stare GUI Textual nie jest uruchamiane przez instalatory.
+- api_client.py — klient OpenAI-compatible, Anthropic, Gemini, Ollama i AI Horde.
+- api_catalog.py + api_catalog.json — katalog dostawców i modeli oraz odświeżanie list online.
+- mcp_integration.py — opcjonalna biblioteka MCP dla starszego przepływu Roblox Studio.
+- tests/ — testy backendu i bezpieczeństwa ścieżek.
 
 ## Testy
 
-```bash
+~~~bash
 python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
-```
+~~~
 
 ## Budowanie C++
 
-Workflowy GitHub Actions nadal budują eksperymentalne binaria C++ dla Windows x64 i Android ARM64. Nie są używane przez domyślne instalatory, dopóki C++ nie osiągnie zgodności funkcji z pełną aplikacją Textual.
+GitHub Actions buduje osobne paczki dla Windows x64 i Android ARM64. Instalatory pobierają pliki z tagów windows-latest i termux-latest.
+
+~~~bash
+cmake -S cpp-ui -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+~~~
