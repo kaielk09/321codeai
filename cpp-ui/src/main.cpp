@@ -412,7 +412,7 @@ int main(int argc, char** argv) {
     return vbox({
       header("POŁĄCZ SWOJĄ AI", "Pierwsze uruchomienie • API, repozytorium HF lub lokalny plik GGUF"),
       hbox({setup_tab_api->Render(), setup_tab_hf->Render(), setup_tab_local->Render()}),
-      setup_tabs->Render() | flex,
+      setup_tabs->Render() | flex | yframe,
       panel("KATALOG DOSTAWCÓW", {
         muted("Dostępnych dostawców w pamięci: " + std::to_string(providers.size())),
         muted("Wyszukaj dostawcę, następnie wybierz model. Pola API możesz edytować ręcznie.")
