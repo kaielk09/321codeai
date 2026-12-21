@@ -325,43 +325,71 @@ int main(int argc, char** argv) {
       selected_page = 1;
     } else setup_feedback = status_text;
   });
+  auto setup_load_models = Button("SZUKAJ MODELI DOSTAWCY", [&] {
+    if (provider_slug.empty()) { setup_feedback = "Najpierw załaduj dostawcę."; return; }
+    auto data = call({{"action", "models"}, {"provider", provider_slug}, {"query", model_search}});
+    auto rows = data.value("models", json::array());
+    if (!rows.empty()) {
+      model_id = get_string(rows.front(), "id");
+      setup_feedback = "Znaleziono " + std::to_string(rows.size()) + " modeli. Pierwszy ID wstawiono; możesz go zmienić.";
+    } else setup_feedback = "Brak wyników dla tego filtra.";
+  });
   auto hf_download = Button("POBIERZ MODEL Z HUGGING FACE", [&] {
     auto result = call({{"action", "download_hf"}, {"link", hf_link},
       {"filename", hf_file}, {"token", hf_token}});
     if (!result.empty()) {
-      model_files = result.value("models", model_files);
+      model_files = result.value("models", json::array());
       setup_feedback = get_string(result, "note", "Model pobrany do biblioteki.");
+      if (result.contains("path")) local_gguf = get_string(result, "path");
+    } else setup_feedback = status_text;
+  });
+  auto hf_activate = Button("AKTYWUJ POBRANY MODEL (WINDOWS)", [&] {
+    auto result = call({{"action", "activate_local"}, {"path", local_gguf}});
+    if (!result.empty()) {
+      app_state = result.value("config", app_state);
+      connected = true;
+      setup_feedback = get_string(result, "answer", "Model lokalny aktywny.");
+      selected_page = 1;
     } else setup_feedback = status_text;
   });
   auto local_import = Button("DODAJ LOKALNY GGUF DO BIBLIOTEKI", [&] {
     auto result = call({{"action", "import_gguf"}, {"path", local_gguf}});
     if (!result.empty()) {
-      model_files = result.value("models", model_files);
-      setup_feedback = "Dodano plik do biblioteki. Aktywacja wymaga zgodnego silnika lokalnego.";
+      model_files = result.value("models", json::array());
+      setup_feedback = "Dodano GGUF do biblioteki.";
+    } else setup_feedback = status_text;
+  });
+  auto local_activate = Button("TESTUJ I AKTYWUJ GGUF", [&] {
+    auto result = call({{"action", "activate_local"}, {"path", local_gguf}});
+    if (!result.empty()) {
+      app_state = result.value("config", app_state);
+      connected = true;
+      setup_feedback = get_string(result, "answer", "Model lokalny aktywny.");
+      selected_page = 1;
     } else setup_feedback = status_text;
   });
 
   auto setup_api = Container::Vertical({
     provider_search_input, provider_slug_input, provider_load, refresh_providers,
-    model_search_input, model_id_input, api_name_input, api_url_input,
+    model_search_input, setup_load_models, model_id_input, api_name_input, api_url_input,
     api_protocol_input, api_key_input, test_api
   });
-  auto setup_hf = Container::Vertical({hf_link_input, hf_file_input, hf_token_input, hf_download});
-  auto setup_local = Container::Vertical({local_model_input, local_import});
+  auto setup_hf = Container::Vertical({hf_link_input, hf_file_input, hf_token_input, hf_download, hf_activate});
+  auto setup_local = Container::Vertical({local_model_input, local_import, local_activate});
   auto setup_tabs = Container::Tab({setup_api, setup_hf, setup_local}, &setup_tab);
-  auto setup_component = Renderer(setup_tabs, [&] {
-    Elements tab_labels;
-    tab_labels.push_back(text(setup_tab == 0 ? "[ API ]" : "  API  ") | bold | color(C(102, 222, 207)));
-    tab_labels.push_back(text(setup_tab == 1 ? "[ HUGGING FACE ]" : "  HUGGING FACE  ") | bold | color(C(190, 169, 235)));
-    tab_labels.push_back(text(setup_tab == 2 ? "[ LOCAL GGUF ]" : "  LOCAL GGUF  ") | bold | color(C(240, 190, 117)));
+  auto setup_tab_api = Button("API", [&] { setup_tab = 0; });
+  auto setup_tab_hf = Button("HUGGING FACE", [&] { setup_tab = 1; });
+  auto setup_tab_local = Button("LOCAL GGUF", [&] { setup_tab = 2; });
+  auto setup_tab_buttons = Container::Horizontal({setup_tab_api, setup_tab_hf, setup_tab_local});
+  auto setup_event_tree = Container::Vertical({setup_tab_buttons, setup_tabs});
+  auto setup_component = Renderer(setup_event_tree, [&] {
     return vbox({
       header("POŁĄCZ SWOJĄ AI", "Pierwsze uruchomienie • API, repozytorium HF lub lokalny plik GGUF"),
-      hbox(std::move(tab_labels)) | borderRounded,
+      hbox({setup_tab_api->Render(), setup_tab_hf->Render(), setup_tab_local->Render()}),
       setup_tabs->Render() | flex,
       panel("KATALOG DOSTAWCÓW", {
         muted("Dostępnych dostawców w pamięci: " + std::to_string(providers.size())),
-        muted("Wpisz fragment nazwy lub slug i wybierz ZAŁADUJ DOSTAWCĘ."),
-        muted("Po załadowaniu możesz poprawić URL, protokół i Model ID.")
+        muted("Wyszukaj dostawcę, następnie wybierz model. Pola API możesz edytować ręcznie.")
       }),
       panel("STATUS", {text(setup_feedback) | color(C(240, 190, 117))})
     }) | flex;
@@ -411,7 +439,7 @@ int main(int argc, char** argv) {
   });
   for (const auto& item : history) {
     const auto role = get_string(item, "role");
-    chat_log += (role == "user" ? "\\n\\nTY  › " : "\\n\\n321 CODE AI  › ") + get_string(item, "content");
+    chat_log += (role == "user" ? "\n\nTY  › " : "\n\n321 CODE AI  › ") + get_string(item, "content");
   }
   auto chat_page = Container::Vertical({chat_input, send_chat, clear_chat});
   page_components.push_back(Renderer(chat_page, [&] {
