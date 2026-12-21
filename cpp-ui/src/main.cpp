@@ -483,7 +483,6 @@ int main(int argc, char** argv) {
       header("POŁĄCZ SWOJĄ AI", "Pierwsze uruchomienie • API, Hugging Face albo lokalny GGUF na Windows / Termux ARM64"),
       hbox({setup_tab_api->Render(), setup_tab_hf->Render(), setup_tab_local->Render()}),
       setup_tabs->Render() | flex | yframe,
-      panel("MODELE DOSTAWCY", {setup_model_menu->Render() | size(HEIGHT, LESS_THAN, 7), select_setup_model->Render()}),
       panel("KATALOG DOSTAWCÓW", {
         muted("Dostępnych dostawców w pamięci: " + std::to_string(providers.size())),
         muted("Wyszukaj dostawcę, następnie wybierz model. Pola API możesz edytować ręcznie.")
