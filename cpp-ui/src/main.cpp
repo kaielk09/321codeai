@@ -240,7 +240,7 @@ int main(int argc, char** argv) {
   std::string setup_feedback = "Wybierz dostawcę API albo przejdź do HF / pliku GGUF.";
 
   // Workspace fields
-  std::string chat_prompt, agent_task, project_path = get_string(app_state, "project_dir");
+  std::string chat_prompt, chat_attachment_path, agent_task, project_path = get_string(app_state, "project_dir");
   std::string editor_path, editor_content, terminal_command = "python --version";
   std::string max_files = std::to_string(app_state.value("max_files", 20));
   std::string max_actions = std::to_string(app_state.value("max_actions", 50));
@@ -269,6 +269,7 @@ int main(int argc, char** argv) {
   auto local_model_input = Input(&local_gguf, "/ścieżka/do/modelu.gguf", one_line_option);
 
   auto chat_input = Input(&chat_prompt, "Napisz wiadomość i naciśnij Enter lub WYŚLIJ", one_line_option);
+  auto chat_attachment_input = Input(&chat_attachment_path, "Ścieżka do pliku lub folderu (opcjonalnie)", one_line_option);
   auto agent_input = Input(&agent_task, "Opisz zmianę, którą ma przygotować agent", one_line_option);
   auto project_input = Input(&project_path, "/ścieżka/do/folderu/projektu", one_line_option);
   auto editor_path_input = Input(&editor_path, "ścieżka względna, np. src/main.cpp", one_line_option);
@@ -426,12 +427,13 @@ int main(int argc, char** argv) {
   auto send_chat = Button("WYŚLIJ", [&] {
     if (chat_prompt.empty()) return;
     chat_log += "\n\nTY  › " + chat_prompt + "\n\n321 CODE AI  › ";
-    auto result = call({{"action", "chat"}, {"prompt", chat_prompt}});
+    auto result = call({{"action", "chat"}, {"prompt", chat_prompt}, {"attachment", chat_attachment_path}});
     if (!result.empty()) {
       chat_log += get_string(result, "answer", "(pusta odpowiedź)");
       history = result.value("history", history);
     } else chat_log += "BŁĄD: " + status_text;
     chat_prompt.clear();
+    chat_attachment_path.clear();
   });
   auto clear_chat = Button("NOWA ROZMOWA", [&] {
     auto result = call({{"action", "clear_history"}});
@@ -441,11 +443,12 @@ int main(int argc, char** argv) {
     const auto role = get_string(item, "role");
     chat_log += (role == "user" ? "\n\nTY  › " : "\n\n321 CODE AI  › ") + get_string(item, "content");
   }
-  auto chat_page = Container::Vertical({chat_input, send_chat, clear_chat});
+  auto chat_page = Container::Vertical({chat_attachment_input, chat_input, send_chat, clear_chat});
   page_components.push_back(Renderer(chat_page, [&] {
     return vbox({
       header("AI CHAT", current_provider() + "  •  " + current_model()),
       panel("ROZMOWA", {paragraph(chat_log.empty() ? "Historia pojawi się tutaj po wysłaniu pierwszej wiadomości." : chat_log)}) | flex,
+      chat_attachment_input->Render(),
       hbox({chat_input->Render() | flex, send_chat->Render()}),
       hbox({clear_chat->Render(), muted("Wiadomości są zapisywane lokalnie.")})
     }) | flex;
