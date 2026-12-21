@@ -247,6 +247,7 @@ int main(int argc, char** argv) {
   bool require_approval = app_state.value("require_approval", true);
   std::string api_search, api_model_search, api_name_edit, api_url_edit, api_key_edit, api_protocol_edit;
   std::string api_model_edit, selected_vendor = get_string(app_state, "api_vendor");
+  std::string managed_model_path;
 
   InputOption one_line_option;
   one_line_option.multiline = false;
@@ -277,6 +278,7 @@ int main(int argc, char** argv) {
   auto terminal_input = Input(&terminal_command, "Dozwolona komenda diagnostyczna", one_line_option);
   auto max_files_input = Input(&max_files, "20", one_line_option);
   auto max_actions_input = Input(&max_actions, "50", one_line_option);
+  auto managed_model_path_input = Input(&managed_model_path, "Ścieżka do GGUF z biblioteki", one_line_option);
 
   auto api_search_input = Input(&api_search, "Szukaj dostawcy", one_line_option);
   auto api_model_search_input = Input(&api_model_search, "Szukaj modelu", one_line_option);
@@ -555,7 +557,15 @@ int main(int argc, char** argv) {
       selected_page = 0;
     }
   });
-  auto models_page = Container::Vertical({refresh_models, detach_model});
+  auto activate_saved_model = Button("AKTYWUJ GGUF", [&] {
+    auto result = call({{"action", "activate_local"}, {"path", managed_model_path}});
+    if (!result.empty()) {
+      app_state = result.value("config", app_state);
+      connected = true;
+      status_text = get_string(result, "answer", "Model lokalny aktywny.");
+    }
+  });
+  auto models_page = Container::Vertical({refresh_models, detach_model, managed_model_path_input, activate_saved_model});
   page_components.push_back(Renderer(models_page, [&] {
     Elements rows;
     for (const auto& item : model_files) {
@@ -566,7 +576,9 @@ int main(int argc, char** argv) {
     return vbox({
       header("MODELE", "Zarządzaj lokalną biblioteką. Odłączenie nie usuwa plików."),
       hbox({refresh_models->Render(), detach_model->Render()}),
-      panel("ZAPISANE MODELE", std::move(rows)) | flex
+      panel("ZAPISANE MODELE", std::move(rows)) | flex,
+      managed_model_path_input->Render(),
+      activate_saved_model->Render()
     }) | flex;
   }));
 
