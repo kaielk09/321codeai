@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <string>
 #include <thread>
@@ -226,6 +227,18 @@ Element header(const std::string& title, const std::string& subtitle) {
     separator() | color(C(65, 108, 118))
   });
 }
+
+Component styled_button(const std::string& label, std::function<void()> on_click) {
+  const bool primary = label.find("WYŚLIJ") != std::string::npos ||
+                       label.find("POŁĄCZ") != std::string::npos ||
+                       label.find("ZATWIERDŹ") != std::string::npos;
+  const Color background = primary ? C(25, 58, 55) : C(27, 40, 49);
+  const Color foreground = primary ? C(190, 245, 225) : C(192, 207, 214);
+  const Color active_background = primary ? C(53, 126, 108) : C(48, 86, 96);
+  const Color active_foreground = C(255, 255, 255);
+  auto option = ButtonOption::Animated(background, foreground, active_background, active_foreground);
+  return ftxui::Button(label, std::move(on_click), option);
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -337,7 +350,7 @@ int main(int argc, char** argv) {
   std::vector<Component> page_components;
 
   // Setup / first-run wizard.
-  auto provider_load = Button("ZAŁADUJ DOSTAWCĘ", [&] {
+  auto provider_load = styled_button("ZAŁADUJ DOSTAWCĘ", [&] {
     const std::string slug = provider_slug.empty() ? provider_search : provider_slug;
     auto data = call({{"action", "providers"}, {"query", slug}});
     auto list = data.value("providers", json::array());
@@ -353,7 +366,7 @@ int main(int argc, char** argv) {
     auto rows = models.value("models", json::array());
     if (!rows.empty()) model_id = get_string(rows.front(), "id");
   });
-  auto refresh_providers = Button("ODŚWIEŻ KATALOG ONLINE", [&] {
+  auto refresh_providers = styled_button("ODŚWIEŻ KATALOG ONLINE", [&] {
     auto data = call({{"action", "refresh_catalog"}});
     if (!data.empty()) {
       providers = data.value("items", json::array());
@@ -361,7 +374,7 @@ int main(int argc, char** argv) {
                        " dostawców, " + std::to_string(data.value("offers", 0)) + " modeli.";
     }
   });
-  auto test_api = Button("TESTUJ API I POŁĄCZ", [&] {
+  auto test_api = styled_button("TESTUJ API I POŁĄCZ", [&] {
     auto result = call({{"action", "test_api"}, {"vendor", provider_slug},
       {"name", api_name}, {"base_url", api_url}, {"model", model_id},
       {"api_key", api_key}, {"protocol", api_protocol}});
@@ -373,7 +386,7 @@ int main(int argc, char** argv) {
       selected_page = 1;
     } else setup_feedback = status_text;
   });
-  auto setup_load_models = Button("SZUKAJ MODELI DOSTAWCY", [&] {
+  auto setup_load_models = styled_button("SZUKAJ MODELI DOSTAWCY", [&] {
     if (provider_slug.empty()) { setup_feedback = "Najpierw załaduj dostawcę."; return; }
     auto data = call({{"action", "models"}, {"provider", provider_slug}, {"query", model_search}});
     auto rows = data.value("models", json::array());
@@ -382,7 +395,7 @@ int main(int argc, char** argv) {
       setup_feedback = "Znaleziono " + std::to_string(rows.size()) + " modeli. Pierwszy ID wstawiono; możesz go zmienić.";
     } else setup_feedback = "Brak wyników dla tego filtra.";
   });
-  auto hf_download = Button("POBIERZ MODEL Z HUGGING FACE", [&] {
+  auto hf_download = styled_button("POBIERZ MODEL Z HUGGING FACE", [&] {
     auto result = call({{"action", "download_hf"}, {"link", hf_link},
       {"filename", hf_file}, {"token", hf_token}});
     if (!result.empty()) {
@@ -392,7 +405,7 @@ int main(int argc, char** argv) {
       if (result.contains("path")) local_gguf = get_string(result, "path");
     } else setup_feedback = status_text;
   });
-  auto hf_activate = Button("AKTYWUJ POBRANY MODEL", [&] {
+  auto hf_activate = styled_button("AKTYWUJ POBRANY MODEL", [&] {
     auto result = call({{"action", "activate_local"}, {"path", local_gguf}});
     if (!result.empty()) {
       app_state = result.value("config", app_state);
@@ -401,7 +414,7 @@ int main(int argc, char** argv) {
       selected_page = 1;
     } else setup_feedback = status_text;
   });
-  auto local_import = Button("DODAJ LOKALNY GGUF DO BIBLIOTEKI", [&] {
+  auto local_import = styled_button("DODAJ LOKALNY GGUF DO BIBLIOTEKI", [&] {
     auto result = call({{"action", "import_gguf"}, {"path", local_gguf}});
     if (!result.empty()) {
       model_files = result.value("models", json::array());
@@ -409,7 +422,7 @@ int main(int argc, char** argv) {
       setup_feedback = "Dodano GGUF do biblioteki.";
     } else setup_feedback = status_text;
   });
-  auto local_activate = Button("TESTUJ I AKTYWUJ GGUF", [&] {
+  auto local_activate = styled_button("TESTUJ I AKTYWUJ GGUF", [&] {
     auto result = call({{"action", "activate_local"}, {"path", local_gguf}});
     if (!result.empty()) {
       app_state = result.value("config", app_state);
@@ -427,9 +440,9 @@ int main(int argc, char** argv) {
   auto setup_hf = Container::Vertical({hf_link_input, hf_file_input, hf_token_input, hf_download, hf_activate});
   auto setup_local = Container::Vertical({local_model_input, local_import, local_activate});
   auto setup_tabs = Container::Tab({setup_api, setup_hf, setup_local}, &setup_tab);
-  auto setup_tab_api = Button("API", [&] { setup_tab = 0; });
-  auto setup_tab_hf = Button("HUGGING FACE", [&] { setup_tab = 1; });
-  auto setup_tab_local = Button("LOCAL GGUF", [&] { setup_tab = 2; });
+  auto setup_tab_api = styled_button("API", [&] { setup_tab = 0; });
+  auto setup_tab_hf = styled_button("HUGGING FACE", [&] { setup_tab = 1; });
+  auto setup_tab_local = styled_button("LOCAL GGUF", [&] { setup_tab = 2; });
   auto setup_tab_buttons = Container::Horizontal({setup_tab_api, setup_tab_hf, setup_tab_local});
   auto setup_event_tree = Container::Vertical({setup_tab_buttons, setup_tabs});
   auto setup_component = Renderer(setup_event_tree, [&] {
@@ -473,7 +486,7 @@ int main(int argc, char** argv) {
   page_components.push_back(overview);
 
   // Chat
-  auto send_chat = Button("WYŚLIJ", [&] {
+  auto send_chat = styled_button("WYŚLIJ", [&] {
     if (chat_prompt.empty()) return;
     chat_log += "\n\nTY  › " + chat_prompt + "\n\n321 CODE AI  › ";
     auto result = call({{"action", "chat"}, {"prompt", chat_prompt}, {"attachment", chat_attachment_path}});
@@ -484,7 +497,7 @@ int main(int argc, char** argv) {
     chat_prompt.clear();
     chat_attachment_path.clear();
   });
-  auto clear_chat = Button("NOWA ROZMOWA", [&] {
+  auto clear_chat = styled_button("NOWA ROZMOWA", [&] {
     auto result = call({{"action", "clear_history"}});
     if (!result.empty()) { history = json::array(); chat_log.clear(); status_text = "Historia wyczyszczona."; }
   });
@@ -504,7 +517,7 @@ int main(int argc, char** argv) {
   }));
 
   // Agent
-  auto run_agent = Button("ANALIZUJ I PRZYGOTUJ PROPOZYCJĘ", [&] {
+  auto run_agent = styled_button("ANALIZUJ I PRZYGOTUJ PROPOZYCJĘ", [&] {
     auto result = call({{"action", "agent_propose"}, {"project", project_path}, {"task", agent_task}});
     if (!result.empty()) {
       proposal_files = result.value("files", json::array());
@@ -512,7 +525,7 @@ int main(int argc, char** argv) {
       status_text = get_string(result, "summary", "Propozycja przygotowana.");
     }
   });
-  auto apply_agent = Button("ZATWIERDŹ I ZAPISZ ZMIANY", [&] {
+  auto apply_agent = styled_button("ZATWIERDŹ I ZAPISZ ZMIANY", [&] {
     if (!agent_pending) { status_text = "Brak propozycji do zastosowania."; return; }
     auto result = call({{"action", "agent_apply"}});
     if (!result.empty()) {
@@ -543,11 +556,11 @@ int main(int argc, char** argv) {
   }));
 
   // Code editor
-  auto open_file = Button("OTWÓRZ PLIK", [&] {
+  auto open_file = styled_button("OTWÓRZ PLIK", [&] {
     auto result = call({{"action", "read_file"}, {"project", project_path}, {"path", editor_path}});
     if (!result.empty()) editor_content = get_string(result, "content");
   });
-  auto save_file = Button("ZAPISZ PLIK", [&] {
+  auto save_file = styled_button("ZAPISZ PLIK", [&] {
     auto result = call({{"action", "write_file"}, {"project", project_path},
       {"path", editor_path}, {"content", editor_content}, {"overwrite", true}});
     if (!result.empty()) {
@@ -568,7 +581,7 @@ int main(int argc, char** argv) {
   }));
 
   // Projects
-  auto scan_project = Button("SKANUJ PROJEKT", [&] {
+  auto scan_project = styled_button("SKANUJ PROJEKT", [&] {
     auto result = call({{"action", "set_project"}, {"path", project_path}});
     if (!result.empty()) {
       project_files = result.value("files", json::array());
@@ -591,11 +604,11 @@ int main(int argc, char** argv) {
   }));
 
   // Models
-  auto refresh_models = Button("ODŚWIEŻ BIBLIOTEKĘ", [&] {
+  auto refresh_models = styled_button("ODŚWIEŻ BIBLIOTEKĘ", [&] {
     auto result = call({{"action", "models"}});
     if (!result.empty()) { model_files = result.value("models", model_files); update_model_labels(); }
   });
-  auto detach_model = Button("ODŁĄCZ AKTYWNY MODEL", [&] {
+  auto detach_model = styled_button("ODŁĄCZ AKTYWNY MODEL", [&] {
     auto result = call({{"action", "detach_model"}});
     if (!result.empty()) {
       app_state = result.value("config", app_state);
@@ -604,7 +617,7 @@ int main(int argc, char** argv) {
       selected_page = 0;
     }
   });
-  auto activate_saved_model = Button("AKTYWUJ GGUF", [&] {
+  auto activate_saved_model = styled_button("AKTYWUJ GGUF", [&] {
     const std::string selected_path = !managed_model_path.empty() ? managed_model_path :
       (selected_model_index >= 0 && selected_model_index < static_cast<int>(model_files.size())
         ? get_string(model_files[static_cast<std::size_t>(selected_model_index)], "path") : "");
@@ -635,7 +648,7 @@ int main(int argc, char** argv) {
   }));
 
   // API Connections
-  auto load_api_vendor = Button("ZAŁADUJ DANE DOSTAWCY", [&] {
+  auto load_api_vendor = styled_button("ZAŁADUJ DANE DOSTAWCY", [&] {
     auto data = call({{"action", "providers"}, {"query", api_search}});
     auto list = data.value("providers", json::array());
     if (list.empty()) { status_text = "Nie znaleziono dostawcy."; return; }
@@ -649,7 +662,7 @@ int main(int argc, char** argv) {
     if (!model_rows.empty()) api_model_edit = get_string(model_rows.front(), "id");
     status_text = get_string(item, "notes", "Dane dostawcy załadowane.");
   });
-  auto test_api_edit = Button("TESTUJ I POŁĄCZ", [&] {
+  auto test_api_edit = styled_button("TESTUJ I POŁĄCZ", [&] {
     auto result = call({{"action", "test_api"}, {"vendor", selected_vendor},
       {"name", api_name_edit}, {"base_url", api_url_edit}, {"model", api_model_edit},
       {"api_key", api_key_edit}, {"protocol", api_protocol_edit}});
@@ -659,7 +672,7 @@ int main(int argc, char** argv) {
       status_text = "Połączenie API aktywne.";
     }
   });
-  auto save_api_edit = Button("ZAPISZ USTAWIENIA API", [&] {
+  auto save_api_edit = styled_button("ZAPISZ USTAWIENIA API", [&] {
     auto result = call({{"action", "save_api"}, {"vendor", selected_vendor},
       {"name", api_name_edit}, {"base_url", api_url_edit}, {"model", api_model_edit},
       {"api_key", api_key_edit}, {"protocol", api_protocol_edit}});
@@ -688,7 +701,7 @@ int main(int argc, char** argv) {
   }));
 
   // Terminal
-  auto run_terminal = Button("URUCHOM DOZWOLONĄ DIAGNOSTYKĘ", [&] {
+  auto run_terminal = styled_button("URUCHOM DOZWOLONĄ DIAGNOSTYKĘ", [&] {
     auto result = call({{"action", "terminal"}, {"command", terminal_command}});
     if (!result.empty()) status_text = get_string(result, "output", "") +
       "\nKod wyjścia: " + std::to_string(result.value("exit_code", 0));
@@ -704,8 +717,8 @@ int main(int argc, char** argv) {
   }));
 
   // History
-  auto refresh_history = Button("ODŚWIEŻ HISTORIĘ", [&] { refresh_bootstrap(); });
-  auto clear_history_button = Button("WYCZYŚĆ HISTORIĘ", [&] {
+  auto refresh_history = styled_button("ODŚWIEŻ HISTORIĘ", [&] { refresh_bootstrap(); });
+  auto clear_history_button = styled_button("WYCZYŚĆ HISTORIĘ", [&] {
     auto result = call({{"action", "clear_history"}});
     if (!result.empty()) history = json::array();
   });
@@ -726,7 +739,7 @@ int main(int argc, char** argv) {
   }));
 
   // Settings
-  auto save_settings = Button("ZAPISZ USTAWIENIA", [&] {
+  auto save_settings = styled_button("ZAPISZ USTAWIENIA", [&] {
     try {
       auto result = call({{"action", "settings"},
         {"max_files", std::stoi(max_files)}, {"max_actions", std::stoi(max_actions)},
@@ -745,14 +758,14 @@ int main(int argc, char** argv) {
     }) | flex;
   }));
 
-  auto mcp_connect_button = Button("POŁĄCZ SERWER MCP", [&] {
+  auto mcp_connect_button = styled_button("POŁĄCZ SERWER MCP", [&] {
     auto result = call({{"action", "mcp_connect"}, {"name", mcp_name}, {"command", mcp_command}, {"args", mcp_args}});
     if (!result.empty()) {
       mcp_tools = result.value("tools", json::array());
       mcp_status_text = "Połączono. Dostępne narzędzia: " + std::to_string(mcp_tools.size());
     } else mcp_status_text = status_text;
   });
-  auto mcp_refresh_button = Button("ODŚWIEŻ STATUS I NARZĘDZIA", [&] {
+  auto mcp_refresh_button = styled_button("ODŚWIEŻ STATUS I NARZĘDZIA", [&] {
     auto result = call({{"action", "mcp_status"}});
     if (!result.empty()) {
       mcp_tools = result.value("tools", json::array());
@@ -760,12 +773,12 @@ int main(int argc, char** argv) {
                         " • Narzędzia: " + std::to_string(mcp_tools.size());
     } else mcp_status_text = status_text;
   });
-  auto mcp_disconnect_button = Button("ROZŁĄCZ SERWER", [&] {
+  auto mcp_disconnect_button = styled_button("ROZŁĄCZ SERWER", [&] {
     auto result = call({{"action", "mcp_disconnect"}, {"name", mcp_name}});
     if (!result.empty()) mcp_status_text = "Serwer rozłączony.";
     else mcp_status_text = status_text;
   });
-  auto mcp_call_button = Button("WYWOŁAJ NARZĘDZIE", [&] {
+  auto mcp_call_button = styled_button("WYWOŁAJ NARZĘDZIE", [&] {
     try {
       auto args = json::parse(mcp_tool_arguments.empty() ? "{}" : mcp_tool_arguments);
       auto result = call({{"action", "mcp_call"}, {"server", mcp_name}, {"tool", mcp_tool_name}, {"arguments", args}});
@@ -802,25 +815,25 @@ int main(int argc, char** argv) {
 
   auto tabs = Container::Tab(page_components, &selected_page);
   auto mobile_nav_row_1 = Container::Horizontal({
-    Button("SET", [&] { selected_page = 0; }),
-    Button("HOME", [&] { selected_page = 1; }),
-    Button("CHAT", [&] { selected_page = 2; }),
-    Button("AGT", [&] { selected_page = 3; })
+    styled_button("SET", [&] { selected_page = 0; }),
+    styled_button("HOME", [&] { selected_page = 1; }),
+    styled_button("CHAT", [&] { selected_page = 2; }),
+    styled_button("AGT", [&] { selected_page = 3; })
   });
   auto mobile_nav_row_2 = Container::Horizontal({
-    Button("EDIT", [&] { selected_page = 4; }),
-    Button("PROJ", [&] { selected_page = 5; }),
-    Button("MOD", [&] { selected_page = 6; }),
-    Button("API", [&] { selected_page = 7; })
+    styled_button("EDIT", [&] { selected_page = 4; }),
+    styled_button("PROJ", [&] { selected_page = 5; }),
+    styled_button("MOD", [&] { selected_page = 6; }),
+    styled_button("API", [&] { selected_page = 7; })
   });
   auto mobile_nav_row_3 = Container::Horizontal({
-    Button("TERM", [&] { selected_page = 8; }),
-    Button("HIST", [&] { selected_page = 9; }),
-    Button("SETT", [&] { selected_page = 10; }),
-    Button("RBLX", [&] { selected_page = 11; })
+    styled_button("TERM", [&] { selected_page = 8; }),
+    styled_button("HIST", [&] { selected_page = 9; }),
+    styled_button("SETT", [&] { selected_page = 10; }),
+    styled_button("RBLX", [&] { selected_page = 11; })
   });
   auto mobile_nav = Container::Vertical({mobile_nav_row_1, mobile_nav_row_2, mobile_nav_row_3});
-  auto quit_button = Button("WYJDŹ", [&] { screen.Exit(); });
+  auto quit_button = styled_button("WYJDŹ", [&] { screen.Exit(); });
   const bool narrow_at_start = Terminal::Size().dimx < 105;
   auto root_container = narrow_at_start
     ? Container::Vertical({mobile_nav, tabs, quit_button})
