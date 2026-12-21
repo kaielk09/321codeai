@@ -4,6 +4,7 @@ $appDir = Join-Path $appRoot "app"
 $venv = Join-Path $appDir ".venv"
 $bin = Join-Path $appRoot "bin"
 $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("321code-" + [guid]::NewGuid().ToString("N"))
+$backupDir = Join-Path $tempRoot "old-app"
 $sourceUrl = "https://codeload.github.com/kaielk09/321codeai/tar.gz/refs/heads/main"
 $binaryUrl = "https://github.com/kaielk09/321codeai/releases/download/windows-latest/321-code-ui-windows-x64.zip"
 
@@ -28,7 +29,7 @@ try {
     tar.exe -xzf $archive -C $extract
     $sourceDir = Get-ChildItem -LiteralPath $extract -Directory | Select-Object -First 1
     if (!$sourceDir -or !(Test-Path (Join-Path $sourceDir.FullName "backend_rpc.py"))) { throw "W archiwum nie znaleziono backend_rpc.py." }
-    if (Test-Path $appDir) { Remove-Item -LiteralPath $appDir -Recurse -Force }
+    if (Test-Path $appDir) { Move-Item -LiteralPath $appDir -Destination $backupDir }
     Move-Item -LiteralPath $sourceDir.FullName -Destination $appDir
 
     Write-Host "[3/5] Instaluję usługi backendu w prywatnym środowisku..." -ForegroundColor Yellow
@@ -82,6 +83,13 @@ exit /b %errorlevel%
     if ($parts -notcontains $bin) { [Environment]::SetEnvironmentVariable("Path", ((@($parts) + $bin) -join ";"), "User") }
     Write-Host "Zainstalowano natywny interfejs C++ i backend." -ForegroundColor Green
     Write-Host "Otwórz nowe CMD i wpisz: 321 code" -ForegroundColor Cyan
+}
+catch {
+    if (Test-Path $backupDir) {
+        if (Test-Path $appDir) { Remove-Item -LiteralPath $appDir -Recurse -Force }
+        Move-Item -LiteralPath $backupDir -Destination $appDir
+    }
+    throw
 }
 finally {
     if (Test-Path $tempRoot) { Remove-Item -LiteralPath $tempRoot -Recurse -Force }
