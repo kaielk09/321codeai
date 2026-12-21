@@ -8,7 +8,7 @@ fail() { echo; echo "Instalacja 321 Code nie powiodła się. Sprawdź komunikat 
 trap fail ERR
 if [ ! -d "/data/data/com.termux/files/usr" ]; then echo "Ten instalator działa tylko w Termux."; exit 1; fi
 pkg update -y
-pkg install -y python curl tar
+pkg install -y python python-pip curl tar
 tmp="$(mktemp -d)"
 backup="$APP_HOME.backup"
 trap 'rm -rf "$tmp"' EXIT
@@ -20,21 +20,13 @@ source_dir="$(find "$tmp/source" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
 test -n "$source_dir"
 test -s "$source_dir/main.py"
 test -s "$source_dir/api_client.py"
-echo "Przygotowywanie środowiska Python..."
+echo "Instalowanie bibliotek interfejsu i MCP..."
+python -m pip install --upgrade textual "mcp>=1.2,<2"
+echo "Instalowanie plików aplikacji..."
 rm -rf "$backup"
 if [ -d "$APP_HOME" ]; then mv "$APP_HOME" "$backup"; fi
 mkdir -p "$(dirname "$APP_HOME")"
 if ! mv "$source_dir" "$APP_HOME"; then
-  rm -rf "$APP_HOME"; [ ! -d "$backup" ] || mv "$backup" "$APP_HOME"; exit 1
-fi
-if ! python -m venv "$APP_HOME/.venv"; then
-  rm -rf "$APP_HOME"; [ ! -d "$backup" ] || mv "$backup" "$APP_HOME"
-  echo "Nie udało się utworzyć środowiska Python."; exit 1
-fi
-if ! "$APP_HOME/.venv/bin/python" -m pip install --upgrade pip; then
-  rm -rf "$APP_HOME"; [ ! -d "$backup" ] || mv "$backup" "$APP_HOME"; exit 1
-fi
-if ! "$APP_HOME/.venv/bin/python" -m pip install -e "$APP_HOME"; then
   rm -rf "$APP_HOME"; [ ! -d "$backup" ] || mv "$backup" "$APP_HOME"; exit 1
 fi
 mkdir -p "$BIN_DIR"
@@ -46,7 +38,7 @@ ACTION="$(printf '%s' "$*" | awk '{print tolower($1)}')"
 if [ "$ACTION" = "uninstall" ]; then
   rm -f "$PREFIX/bin/321"
   rm -rf "$APP_HOME"
-  echo "321 Code odinstalowany."
+  echo "321 Code odinstalowany. Biblioteki Python pozostają zainstalowane."
   exit 0
 fi
 if [ "$ACTION" = "--version" ] || [ "$ACTION" = "-v" ]; then
@@ -54,11 +46,11 @@ if [ "$ACTION" = "--version" ] || [ "$ACTION" = "-v" ]; then
   exit 0
 fi
 if [ "$ACTION" = "code" ]; then shift; fi
-if [ ! -x "$APP_HOME/.venv/bin/python" ] || [ ! -f "$APP_HOME/main.py" ]; then
+if [ ! -f "$APP_HOME/main.py" ]; then
   echo "Nie znaleziono pełnej aplikacji. Uruchom ponownie instalator."
   exit 1
 fi
-exec "$APP_HOME/.venv/bin/python" "$APP_HOME/main.py" CODE --tui "$@"
+exec python "$APP_HOME/main.py" CODE --tui "$@"
 WRAPPER
 install -m 755 "$tmp/321" "$WRAPPER"
 rm -rf "$backup"
