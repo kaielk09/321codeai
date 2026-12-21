@@ -1,20 +1,26 @@
 # 321 Code AI
 
-321 Code AI udostępnia terminalowy interfejs C++ (FTXUI) dla Windows CMD i Android Termux. Nie otwiera osobnego okna desktopowego.
+321 Code AI to terminalowe środowisko programistyczne z pełnym interfejsem Textual. Aplikacja ma dwa główne ekrany:
+- **Konfigurator AI** — trzy zakładki: lokalny GGUF, katalog dostawców API oraz Hugging Face.
+- **Workspace** — Chat, Agent, Code Editor, Projects, Models, API Connections, Terminal, Settings, History i Roblox Studio (MCP).
 
-## Instalacja Windows CMD
+Główną aplikacją jest `main.py` wraz z modułami `api_client.py`, `api_catalog.py` i `mcp_integration.py`. Interfejs C++ w `cpp-ui/` jest eksperymentalnym szkieletem i nie zastępuje jeszcze funkcji Pythona. Domyślne instalatory uruchamiają pełną aplikację Textual.
+
+## Windows CMD
+
+Wymagany Python 3.10+ oraz Python Launcher (`py`).
 
 1. Pobierz repozytorium i rozpakuj je.
 2. Uruchom `install.bat`.
-3. Otwórz nowe okno CMD i wpisz:
+3. Otwórz nowe CMD i wpisz:
 
 ```cmd
 321 code
 ```
 
-Instalator pobiera gotowy plik EXE z GitHub Releases. Nie wymaga instalowania Pythona ani kompilatora na komputerze.
+Instalator pobiera źródła z GitHub, tworzy środowisko Python w `%LOCALAPPDATA%\321Code\app\.venv` i instaluje zależności. Nie kompiluje C++.
 
-## Instalacja Android Termux
+## Android Termux
 
 W Termux wpisz:
 
@@ -25,7 +31,7 @@ curl -fsSL https://raw.githubusercontent.com/kaielk09/321codeai/main/install-ter
 bash install-321.sh
 ```
 
-Instalator pobiera gotowy program C++ ARM64 z GitHub Releases. Kompilacja odbywa się w GitHub Actions, a nie na telefonie. Wymagany jest Termux na Androidzie ARM64.
+Instalator pobiera pełny projekt, tworzy środowisko Python i instaluje Textual. Nie buduje C++ ani nie kompiluje aplikacji na telefonie.
 
 Uruchamianie:
 
@@ -39,16 +45,25 @@ Odinstalowanie:
 321 uninstall
 ```
 
-## Budowanie
+Na Termux konfigurator domyślnie otwiera zakładkę API. Funkcje wymagające Windows (lokalny silnik GGUF, okna wyboru plików i Roblox Studio na komputerze) pozostają niedostępne na Androidzie.
 
-GitHub Actions buduje osobne pliki:
-- Windows x64: `windows-latest` → `321-code-ui-windows-x64.zip`
-- Android ARM64: `termux-latest` → `321-code-ui-aarch64.tar.gz`
+## Struktura projektu
 
-Workflowy uruchamiają się po zmianach w `cpp-ui/**` lub ręcznie z zakładki Actions.
+- `main.py` — pełny interfejs Textual, konfigurator i workspace.
+- `api_client.py` — klient protokołów OpenAI-compatible, Anthropic, Gemini, Ollama i AI Horde.
+- `api_catalog.py` + `api_catalog.json` — katalog dostawców i modeli oraz odświeżanie list online.
+- `mcp_integration.py` — opcjonalny klient MCP dla Roblox Studio.
+- `termux_mode.py` — prosty tryb tekstowy dla telefonów / klawiatur ekranowych.
+- `cpp-ui/` — eksperymentalny interfejs FTXUI; ekrany nie mają jeszcze pełnego backendu.
+- `tests/` — testy funkcji projektu.
 
-## Aktualny zakres funkcji
+## Testy
 
-Interfejs C++ zawiera nawigację i ekrany robocze, listę lokalnych plików modeli oraz potwierdzanie odłączenia aktywnego modelu. Część ekranów (m.in. AI Chat, Agent, edytor, projekty i połączenia API) jest nadal szkieletem interfejsu — nie są jeszcze podłączone do backendu AI. Samo zbudowanie programu nie oznacza, że te funkcje już działają.
+```bash
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
+```
 
-Projekt używa C++20 i FTXUI. FTXUI jest pobierane przez CMake podczas budowania na GitHub Actions.
+## Budowanie C++
+
+Workflowy GitHub Actions nadal budują eksperymentalne binaria C++ dla Windows x64 i Android ARM64. Nie są używane przez domyślne instalatory, dopóki C++ nie osiągnie zgodności funkcji z pełną aplikacją Textual.
