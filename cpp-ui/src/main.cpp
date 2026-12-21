@@ -894,18 +894,21 @@ int main(int argc, char** argv) {
     const int pulse = animation_frame.load() % 4;
     const Color live_color = pulse == 0 ? C(104, 220, 190) : pulse == 1 ? C(100, 177, 207) : pulse == 2 ? C(245, 183, 111) : C(174, 166, 207);
     const Element live_indicator = text("●") | color(live_color);
-    auto content = vbox({
-      hbox({live_indicator, text("321") | bold | color(C(104, 220, 190)),
-            text(" CODE  /  AI WORKSPACE") | bold | color(C(235, 243, 247)),
-            filler(),
-            connected ? accent("● CONNECTED") : amber("● SETUP REQUIRED"),
-            narrow ? text("") : quit_button->Render()}) |
-        borderRounded | bgcolor(C(21, 33, 43)),
-      tabs->Render() | flex | yframe,
-      separator() | color(C(58, 101, 111)),
-      hbox({muted(status_text), filler(),
-            narrow ? quit_button->Render() : muted("Menu ↑/↓ • ENTER • WYJDŹ")})
-    }) | flex;
+    Elements content_rows;
+    if (!narrow) {
+      content_rows.push_back(
+        hbox({live_indicator, text("321") | bold | color(C(104, 220, 190)),
+              text(" CODE  /  AI WORKSPACE") | bold | color(C(235, 243, 247)),
+              filler(), connected ? accent("● CONNECTED") : amber("● SETUP REQUIRED"),
+              quit_button->Render()}) |
+        borderRounded | bgcolor(C(21, 33, 43))
+      );
+    }
+    content_rows.push_back(tabs->Render() | flex | yframe);
+    content_rows.push_back(separator() | color(C(58, 101, 111)));
+    content_rows.push_back(hbox({muted(status_text), filler(),
+      narrow ? quit_button->Render() : muted("Menu ↑/↓ • ENTER • WYJDŹ")}));
+    auto content = vbox(std::move(content_rows)) | flex;
 
     if (narrow) {
       return vbox({
