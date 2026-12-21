@@ -79,6 +79,10 @@ if [ "$ACTION" = "--version" ] || [ "$ACTION" = "-v" ]; then
   echo "321 Code AI 2.1.0 (C++ / Termux ARM64)"
   exit 0
 fi
+if [ "$ACTION" = "mcp-install" ]; then
+  python -m pip install "mcp>=1.2,<2"
+  exit $?
+fi
 if [ "$ACTION" = "code" ]; then shift; fi
 if [ ! -x "$APP_HOME/321-code-ui" ] || [ ! -f "$APP_HOME/backend_rpc.py" ]; then
   echo "Brak natywnego GUI lub backendu. Uruchom ponownie instalator."
