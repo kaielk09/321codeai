@@ -45,6 +45,12 @@ Uruchamianie:
 321 code
 ~~~
 
+Dodatkowy pakiet MCP dla Roblox Studio (opcjonalny):
+
+~~~bash
+321 mcp-install
+~~~
+
 Odinstalowanie:
 
 ~~~bash
