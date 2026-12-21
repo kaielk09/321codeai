@@ -9,6 +9,7 @@ import asyncio
 import contextlib
 import os
 import shutil
+import subprocess
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from typing import Any
@@ -68,9 +69,16 @@ class MCPManager:
         await self.disconnect(name)
         stack = AsyncExitStack()
         try:
+            launch_command = executable or command
+            launch_args = list(args or [])
+            if os.name == "nt" and str(launch_command).lower().endswith((".cmd", ".bat")):
+                # Windows command shims (npm/npx) must be launched through cmd.exe.
+                command_line = subprocess.list2cmdline([launch_command, *launch_args])
+                launch_command = os.environ.get("COMSPEC", "cmd.exe")
+                launch_args = ["/d", "/s", "/c", command_line]
             parameters = StdioServerParameters(
-                command=executable or command,
-                args=args or [],
+                command=launch_command,
+                args=launch_args,
                 env={**os.environ, **(env or {})},
             )
             read_stream, write_stream = await asyncio.wait_for(
