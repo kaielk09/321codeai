@@ -191,7 +191,7 @@ def dispatch(req: dict):
     if action == "providers":
         return {"providers": _providers(str(req.get("query", "")))}
 
-    if action == "models":
+    if action == "models" and "provider" in req:
         slug = str(req.get("provider", ""))
         query = str(req.get("query", ""))
         return {"models": [{"label": a, "id": b} for a, b in api_catalog.search_models(slug, query, 2000)]}
