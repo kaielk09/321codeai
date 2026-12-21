@@ -10,7 +10,7 @@
 - **Bezpieczne zmiany projektu** — agent przygotowuje propozycję; zapis następuje dopiero po osobnym zatwierdzeniu.
 - **Odłączanie modelu** — odłącza aktywne połączenie, ale nie kasuje plików z biblioteki.
 
-Interfejs użytkownika działa w C++/FTXUI. Python jest usługową warstwą backendu i nie uruchamia starego GUI Textual.
+Interfejs użytkownika działa w C++/FTXUI. Python jest usługową warstwą backendu i nie uruchamia starego GUI Textual. Opcjonalny most MCP jest osobnym procesem lokalnym, aby sesje narzędzi nie znikały po pojedynczym żądaniu.
 
 ## Windows CMD
 
@@ -61,8 +61,8 @@ Odinstalowanie:
 ## Ograniczenia platform
 
 - API, chat, historia, projekty, edytor, agent i diagnostyka korzystają ze wspólnego backendu.
-- Lokalna aktywacja GGUF korzysta obecnie z przygotowanego runtime llama.cpp dla Windows x64. W Termux pliki GGUF można dodać do biblioteki lub pobrać z HF, ale lokalna inferencja wymaga jeszcze osobnego runtime Android ARM64.
-- Integracja Roblox Studio MCP pozostaje funkcją do przeniesienia do trwałego adaptera C++; ekran nie udaje aktywnego połączenia.
+- Lokalna aktywacja GGUF korzysta z llama.cpp: runtime Windows x64 jest pobierany przy pierwszym uruchomieniu, a paczka Termux zawiera natywny `llama-server` ARM64.
+- Roblox Studio MCP ma natywny ekran C++ do konfiguracji serwera, wykrywania narzędzi, wywołań i rozłączania. Utrzymywany proces mostu działa lokalnie; wymagany jest opcjonalny pakiet Python `mcp` oraz zaufany serwer MCP.
 - Terminal wykonuje tylko ograniczoną listę komend diagnostycznych.
 
 ## Struktura projektu
@@ -78,7 +78,8 @@ Odinstalowanie:
 ## Testy
 
 ~~~bash
-python -m pip install -r requirements.txt
+python -m pip install -e .
+python -m pip install "mcp>=1.2,<2"  # opcjonalnie, dla Roblox Studio MCP
 python -m unittest discover -s tests -v
 ~~~
 
