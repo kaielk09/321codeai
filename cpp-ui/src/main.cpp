@@ -370,23 +370,24 @@ int main(int argc, char** argv) {
 
   // Overview
   auto overview = Renderer([&] {
+    const bool narrow = Terminal::Size().dimx < 105;
+    auto connection_card = panel("AKTYWNE POŁĄCZENIE", {
+      accent(current_provider()), text(current_model()) | color(C(218, 231, 238)),
+      connected ? accent("● POŁĄCZONO") : amber("● BRAK POŁĄCZENIA")
+    });
+    auto models_card = panel("BIBLIOTEKA MODELI", {
+      accent(std::to_string(model_files.size()) + " zapisanych modeli"),
+      muted("Pliki modelu nie są usuwane przy odłączeniu.")
+    });
+    auto chat_card = panel("CZAT AI", {text("Rozmawiaj z wybranym modelem."), violet("Przejdź do zakładki Chat.")});
+    auto agent_card = panel("AGENT", {text("Analiza projektu i propozycje zmian."), violet("Zatwierdzenie wymagane przed zapisem.")});
+    auto editor_card = panel("EDYTOR", {text("Otwieranie i zapisywanie plików."), violet("Zmiany pozostają pod Twoją kontrolą.")});
+    Element first_row = narrow ? vbox({connection_card, models_card}) : hbox({connection_card, models_card});
+    Element second_row = narrow ? vbox({chat_card, agent_card, editor_card}) : hbox({chat_card, agent_card, editor_card});
     return vbox({
       header("WITAJ W 321 CODE", "Twoje środowisko programistyczne AI • C++ / Windows CMD / Termux"),
-      hbox({
-        panel("AKTYWNE POŁĄCZENIE", {
-          accent(current_provider()), text(current_model()) | color(C(218, 231, 238)),
-          connected ? accent("● POŁĄCZONO") : amber("● BRAK POŁĄCZENIA")
-        }),
-        panel("BIBLIOTEKA MODELI", {
-          accent(std::to_string(model_files.size()) + " zapisanych modeli"),
-          muted("Pliki modelu nie są usuwane przy odłączeniu.")
-        })
-      }) | flex,
-      hbox({
-        panel("CZAT AI", {text("Rozmawiaj z wybranym modelem."), violet("Przejdź do zakładki Chat.")}),
-        panel("AGENT", {text("Analiza projektu i propozycje zmian."), violet("Zatwierdzenie wymagane przed zapisem.")}),
-        panel("EDYTOR", {text("Otwieranie i zapisywanie plików."), violet("Zmiany pozostają pod Twoją kontrolą.")})
-      }) | flex,
+      first_row | flex,
+      second_row | flex,
       panel("SPRZĘT I ŚRODOWISKO", {muted(system_profile)}),
       panel("STATUS", {muted(status_text)})
     }) | flex | yframe;
