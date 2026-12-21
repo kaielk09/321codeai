@@ -13,10 +13,13 @@ using namespace ftxui;
 
 namespace {
 const std::vector<std::string> pages = {
-    "⌂  Overview", "✦  AI Chat", "◈  Choose AI", "◇  Agent",
-    "</>  Code Editor", "▣  Projects", "◉  Models", "⌁  Model Manager",
-    "▧  Roblox Studio", "⇄  API Connections", "⌘  Terminal",
-    "☷  History", "⚙  Settings"
+    "Overview", "AI Chat", "Choose AI", "Agent", "Code Editor",
+    "Projects", "Models", "Model Manager", "Roblox Studio",
+    "API Connections", "Terminal", "History", "Settings"
+};
+const std::vector<std::string> short_pages = {
+    "Home", "Chat", "AI", "Agent", "Editor", "Projects", "Models",
+    "Manage", "Roblox", "API", "Terminal", "History", "Settings"
 };
 
 std::string data_dir() {
@@ -54,303 +57,225 @@ std::vector<fs::path> find_models() {
 }
 
 Element muted(std::string value) {
-  return text(std::move(value)) | color(Color::RGB(157, 145, 177));
+  return text(std::move(value)) | color(Color::RGB(151, 166, 181));
 }
-Element accent(std::string value) {
-  return text(std::move(value)) | color(Color::RGB(204, 163, 255));
+Element primary(std::string value) {
+  return text(std::move(value)) | color(Color::RGB(100, 220, 207)) | bold;
 }
-Element card(std::string heading, Elements lines) {
+Element lavender(std::string value) {
+  return text(std::move(value)) | color(Color::RGB(190, 169, 235));
+}
+Element card(std::string heading, Elements lines, bool compact = false) {
   Elements all;
-  all.push_back(text(std::move(heading)) | bold | color(Color::RGB(215, 187, 255)));
-  all.push_back(separator() | color(Color::RGB(88, 65, 119)));
+  all.push_back(text(std::move(heading)) | bold | color(Color::RGB(225, 237, 245)));
+  all.push_back(separator() | color(Color::RGB(57, 82, 96)));
   for (auto& line : lines) all.push_back(std::move(line));
-  return vbox(std::move(all)) | borderRounded | color(Color::RGB(91, 67, 125)) |
-         bgcolor(Color::RGB(25, 19, 37)) | flex;
+  return vbox(std::move(all)) | borderRounded | color(Color::RGB(61, 91, 105)) |
+         bgcolor(Color::RGB(22, 32, 42)) | flex;
 }
-Element page_heading(const std::string& heading, const std::string& subtitle) {
+Element heading(const std::string& title, const std::string& subtitle) {
   return vbox({
-      text(heading) | bold | color(Color::RGB(238, 222, 255)),
+      text(title) | bold | color(Color::RGB(241, 247, 250)),
       muted(subtitle),
-      separator() | color(Color::RGB(111, 77, 151))
+      separator() | color(Color::RGB(65, 116, 126))
   });
+}
+Element chip(std::string label, Color colour) {
+  return text("  " + label + "  ") | bold | color(colour) |
+         bgcolor(Color::RGB(34, 49, 59));
+}
+
+Element page_content(int page, bool narrow, const std::vector<fs::path>& models,
+                     const std::string& provider, const std::string& model_id) {
+  Elements body;
+  const auto model_count = std::to_string(models.size());
+  switch (page) {
+    case 0:
+      body.push_back(hbox({
+        card("ACTIVE AI", {primary(provider), muted(model_id.empty() ? "No model selected" : model_id),
+          chip("NOT CONNECTED", Color::RGB(242, 190, 112))}),
+        card("MODEL LIBRARY", {primary(model_count + " model file(s) found"),
+          muted("GGUF / BIN / SAFETENSORS"), muted(data_dir() + "/models")})
+      }) | flex);
+      if (narrow) {
+        body.push_back(card("QUICK ACCESS", {primary("1  Chat    2  Choose AI    3  Agent"),
+          primary("4  Editor  5  Projects     6  Models"),
+          muted("Use number keys or LEFT / RIGHT to change pages.")}));
+      } else {
+        body.push_back(hbox({
+          card("AI CHAT", {text("Conversation workspace"), muted("Prompts, context and saved history"), lavender("Open: AI Chat")}),
+          card("PROJECT AGENT", {text("Review proposed code changes"), muted("Approval before writing files"), lavender("Open: Agent")}),
+          card("CODE EDITOR", {text("Browse and edit source files"), muted("Inspect before saving"), lavender("Open: Code Editor")})
+        }));
+      }
+      body.push_back(card("WORKSPACE STATUS", {
+        muted("The C++ interface is a native terminal UI for Windows CMD and Android Termux."),
+        muted("This build is a responsive interface shell; backend actions are not all migrated yet."),
+        chip("C++ / FTXUI", Color::RGB(100, 220, 207))
+      }));
+      break;
+    case 1:
+      body = {
+        card("CONVERSATION", {primary("AI chat workspace"),
+          muted("The C++ chat client is not connected to api_client.py yet."),
+          muted("No message will be sent from this screen in this build.")}),
+        card("CHAT CONTROLS", {text("Composer / attachments / history"),
+          muted("These controls need the shared C++ backend bridge before they can be enabled.")})
+      };
+      break;
+    case 2:
+      body = {
+        card("CHOOSE YOUR AI SOURCE", {primary("API provider and model catalogue"),
+          text("Local GGUF model"), text("Hugging Face repository / GGUF"),
+          muted("The current C++ setup form is not yet connected to the tested Python setup flow.")}),
+        card("CURRENT CONNECTION", {text("Provider: " + provider),
+          text("Model: " + (model_id.empty() ? "Not selected" : model_id)),
+          muted("Choose AI is currently informational in this C++ build.")})
+      };
+      break;
+    case 3:
+      body = {card("PROJECT AGENT", {primary("Analyze → propose → review → approve"),
+        text("Project scanning and safe proposal validation exist in the Python backend."),
+        muted("The C++ screen does not call those actions yet; no files are changed here.")})};
+      break;
+    case 4:
+      body = {card("CODE EDITOR", {primary("Project file editor"),
+        text("Open / edit / save source files"),
+        muted("Editor actions are not connected in this C++ build.")})};
+      break;
+    case 5:
+      body = {card("PROJECTS", {primary("Project workspace"),
+        text("Select a folder and inspect source files"),
+        muted("Project scanning is available in the existing Python app, not wired to this screen.")})};
+      break;
+    case 6: {
+      Elements entries;
+      if (models.empty()) entries.push_back(muted("No model files found in " + data_dir() + "/models"));
+      for (const auto& model : models)
+        entries.push_back(text("◆  " + model.filename().string()) | color(Color::RGB(100, 220, 207)));
+      body = {card("LOCAL MODEL FILES  •  " + model_count, std::move(entries))};
+      body.push_back(muted("Detection only — selecting and starting a model is not implemented here."));
+      break;
+    }
+    case 7:
+      body = {card("MODEL MANAGER", {text("Disconnect the active model without deleting its files."),
+        muted("Persistent model selection is not connected in this C++ build.")})};
+      break;
+    case 8:
+      body = {card("ROBLOX STUDIO", {primary("Optional local Studio integration"),
+        text("The existing Python edition contains the MCP connection and approval flow."),
+        muted("This C++ screen does not connect to Roblox Studio.")})};
+      break;
+    case 9:
+      body = {card("API CONNECTIONS", {primary("Provider catalogue / model search / custom endpoint"),
+        text("Base URL • Model ID • API key • connection test"),
+        muted("The API catalogue and client exist in Python; C++ forms and requests are not connected.")})};
+      break;
+    case 10:
+      body = {card("TERMINAL", {primary("Restricted diagnostics"),
+        text("Commands are not executed by this C++ screen."),
+        muted("The existing Python edition has a limited allow-list of diagnostic commands.")})};
+      break;
+    case 11:
+      body = {card("CHAT HISTORY", {text("Saved conversations are stored locally by the Python edition."),
+        muted("History loading is not connected to this C++ screen.")})};
+      break;
+    default:
+      body = {card("SETTINGS", {primary("Workspace preferences"),
+        text("Project limits • approval rules • system profile"),
+        muted("Settings persistence and hardware detection are not connected in this C++ build.")})};
+      break;
+  }
+  return vbox(std::move(body)) | flex | yframe;
 }
 }  // namespace
 
 int main() {
   auto screen = ScreenInteractive::Fullscreen();
   int selected_page = 0;
-  bool confirm_disconnect = false;
-  std::string status = "Ready  •  321 Code workspace";
+  std::string status = "Workspace ready";
   std::string provider = "Not connected";
   std::string model_id;
   const auto models = find_models();
-
   auto nav = Menu(&pages, &selected_page);
-  auto sidebar = Renderer(nav, [&] {
-    return vbox({
-      hbox({text("321") | bold | color(Color::RGB(235, 213, 255)),
-            text(" CODE") | bold | color(Color::RGB(177, 123, 236))}),
-      muted("AI DEVELOPER WORKSPACE"),
-      separator() | color(Color::RGB(102, 72, 140)),
-      text("WORKSPACE") | bold | color(Color::RGB(132, 111, 158)),
-      nav->Render() | vscroll_indicator | frame | flex,
-      separator() | color(Color::RGB(102, 72, 140)),
-      text("CONNECTION") | bold | color(Color::RGB(132, 111, 158)),
-      hbox({text("● ") | color(Color::RGB(232, 179, 105)), muted(provider)}),
-      muted(model_id.empty() ? "No model selected" : model_id),
-      separator() | color(Color::RGB(102, 72, 140)),
-      muted("C++ EDITION  •  WINDOWS / TERMUX"),
-      muted("↑ ↓ navigate   ENTER open")
-    }) | borderRounded | color(Color::RGB(117, 82, 157)) |
-         bgcolor(Color::RGB(20, 15, 30)) | size(WIDTH, EQUAL, 31);
-  });
 
-  auto main_panel = Renderer([&] {
-    Elements body;
-    std::string heading;
-    std::string subtitle;
-    switch (selected_page) {
-      case 0: {
-        heading = "Good to see you.";
-        subtitle = "Your development workspace, in one place.";
-        body.push_back(hbox({
-          card("ACTIVE AI", {
-            accent(provider),
-            muted(model_id.empty() ? "Choose a provider or local model" : model_id),
-            muted("Connection status is not yet linked to the C++ backend.")
-          }) | flex,
-          card("MODEL LIBRARY", {
-            text(std::to_string(models.size()) + " detected model file(s)") | bold,
-            muted("GGUF  •  BIN  •  SAFETENSORS"),
-            muted(data_dir() + "/models")
-          }) | flex
-        }));
-        body.push_back(hbox({
-          card("AI CHAT", {
-            text("Conversation workspace"),
-            muted("History, attachments and multiline prompts"),
-            accent("Open  →  AI Chat")
-          }) | flex,
-          card("PROJECT AGENT", {
-            text("Analyze and propose code changes"),
-            muted("Review changes before applying"),
-            accent("Open  →  Agent")
-          }) | flex,
-          card("CODE EDITOR", {
-            text("Browse and edit project files"),
-            muted("Open, modify and save source"),
-            accent("Open  →  Code Editor")
-          }) | flex
-        }));
-        body.push_back(card("YOUR WORKSPACE", {
-          text("Projects     •     Models     •     API Connections     •     Terminal"),
-          muted("Use the navigation on the left to open a tool."),
-          muted("The C++ interface is being connected to the existing 321 Code features.")
-        }));
-        break;
-      }
-      case 1:
-        heading = "AI Chat";
-        subtitle = "Talk to your configured model and continue previous conversations.";
-        body = {
-          card("CONVERSATION", {
-            text("The chat screen is reserved for the existing api_client connection."),
-            muted("Planned: saved history, multiline composer, file/folder attachments and send."),
-            muted("Backend connection is not implemented in this C++ build yet.")
-          }),
-          card("ATTACHMENTS", {
-            text("No files attached."),
-            muted("Project file reading will be added with the chat backend.")
-          })
-        };
-        break;
-      case 2:
-        heading = "Choose AI";
-        subtitle = "Select the source that powers 321 Code.";
-        body = {
-          card("AVAILABLE SOURCES", {
-            text("API provider"),
-            text("Local GGUF model"),
-            text("Hugging Face GGUF"),
-            muted("The Python edition already contains setup and validation logic."),
-            muted("The C++ setup flow is not connected yet.")
-          }),
-          card("CURRENT SELECTION", {
-            text("Provider: " + provider),
-            text("Model: " + (model_id.empty() ? "Not selected" : model_id))
-          })
-        };
-        break;
-      case 3:
-        heading = "Project Agent";
-        subtitle = "Analyze a project, prepare changes and ask before applying them.";
-        body = {
-          card("SAFE CHANGE WORKFLOW", {
-            text("1. Select a project folder"),
-            text("2. Analyze source files"),
-            text("3. Review the proposed file changes"),
-            text("4. Approve before writing files"),
-            muted("The Python edition has path checks, backups and approval controls."),
-            muted("Those agent actions are not wired into this C++ screen yet.")
-          })
-        };
-        break;
-      case 4:
-        heading = "Code Editor";
-        subtitle = "Open and edit source files from your project.";
-        body = {
-          card("EDITOR", {
-            text("File browser and code editor"),
-            muted("Planned: open file, edit content, save to project and review changes."),
-            muted("No files are modified by this placeholder screen.")
-          })
-        };
-        break;
-      case 5:
-        heading = "Projects";
-        subtitle = "Choose a workspace and inspect its source tree.";
-        body = {
-          card("PROJECT WORKSPACE", {
-            text("Project folder selection"),
-            text("Language and file summary"),
-            text("Browse source files"),
-            muted("Project scanning is implemented in the Python edition; C++ integration is pending.")
-          })
-        };
-        break;
-      case 6: {
-        heading = "Model Library";
-        subtitle = "Local model files detected in the 321 Code data directory.";
-        Elements entries;
-        if (models.empty()) {
-          entries.push_back(muted("No model files found in " + data_dir() + "/models"));
-        } else {
-          for (const auto& model : models)
-            entries.push_back(text("◈  " + model.filename().string()));
-        }
-        body.push_back(card("INSTALLED MODELS  •  " + std::to_string(models.size()), std::move(entries)));
-        body.push_back(muted("Supported extensions: .gguf, .bin, .safetensors"));
-        break;
-      }
-      case 7:
-        heading = "Model Manager";
-        subtitle = "Disconnect the active model without deleting its downloaded file.";
-        body = {
-          card("ACTIVE CONNECTION", {
-            text("Provider: " + provider),
-            text("Model: " + (model_id.empty() ? "Not selected" : model_id)),
-            muted(confirm_disconnect ? "Press Y to disconnect or N to cancel." :
-                                      "Press ENTER to request disconnection."),
-            muted("The model file will remain on disk.")
-          })
-        };
-        break;
-      case 8:
-        heading = "Roblox Studio";
-        subtitle = "Optional integration for working with Roblox Studio.";
-        body = {
-          card("MCP CONNECTION", {
-            text("Connect to the local Roblox Studio MCP server."),
-            muted("The Python edition contains the Windows connection and tool approval flow."),
-            muted("Termux does not have the desktop Roblox Studio integration.")
-          })
-        };
-        break;
-      case 9:
-        heading = "API Connections";
-        subtitle = "Manage providers, endpoints, model IDs and API credentials.";
-        body = {
-          card("PROVIDER CATALOGUE", {
-            text("Search providers and their model catalogues"),
-            text("Enter a custom Base URL and Model ID"),
-            text("Test and save a connection"),
-            muted("The Python edition uses api_catalog.py and api_client.py."),
-            muted("C++ API forms and live connection tests are not connected yet.")
-          })
-        };
-        break;
-      case 10:
-        heading = "Terminal";
-        subtitle = "Developer diagnostics and project commands.";
-        body = {
-          card("COMMAND RUNNER", {
-            text("A restricted command runner is planned."),
-            muted("The Python edition currently allows selected diagnostic commands."),
-            muted("This screen does not execute arbitrary commands.")
-          })
-        };
-        break;
-      case 11:
-        heading = "Chat History";
-        subtitle = "Saved conversations stored locally on this device.";
-        body = {
-          card("HISTORY", {
-            text("Conversation history is not loaded by the C++ interface yet."),
-            muted("The Python edition stores the latest 80 messages in chat_history.json.")
-          })
-        };
-        break;
-      default:
-        heading = "Settings";
-        subtitle = "Application preferences, hardware profile and safety controls.";
-        body = {
-          card("PREFERENCES", {
-            text("Project limits and approval requirements"),
-            text("System information and detected toolchains"),
-            text("Application data directory: " + data_dir()),
-            muted("Settings persistence and hardware detection are not connected in C++ yet.")
-          })
-        };
-        break;
+  auto root = Renderer(nav, [&] {
+    const auto width = Terminal::Size().dimx;
+    const bool narrow = width < 104;
+    const auto current_title = pages[static_cast<std::size_t>(selected_page)];
+    auto content = vbox({
+      heading(current_title, "321 Code  /  Developer workspace"),
+      page_content(selected_page, narrow, models, provider, model_id),
+      separator() | color(Color::RGB(54, 83, 96)),
+      hbox({primary("321 CODE"), muted("  •  " + status), filler(),
+            muted(narrow ? "←/→ pages  •  1-9 jump  •  Q quit" : "↑/↓ navigate  •  ENTER open  •  Q quit")})
+    }) | borderRounded | color(Color::RGB(63, 101, 116)) |
+       bgcolor(Color::RGB(13, 20, 28)) | flex;
+
+    if (narrow) {
+      return vbox({
+        hbox({text("321") | bold | color(Color::RGB(100, 220, 207)),
+              text(" CODE") | bold | color(Color::RGB(238, 245, 249)),
+              filler(), chip("MOBILE", Color::RGB(100, 220, 207))}),
+        hbox({muted("PAGE"), text("  " + short_pages[static_cast<std::size_t>(selected_page)]) | bold,
+              filler(), muted(std::to_string(selected_page + 1) + "/" + std::to_string(pages.size()))}),
+        content | flex
+      }) | bgcolor(Color::RGB(9, 15, 22)) | flex;
     }
 
-    return vbox({
-      page_heading(heading, subtitle),
-      vbox(std::move(body)) | flex | yframe,
-      separator() | color(Color::RGB(92, 67, 122)),
-      hbox({
-        text("321 CODE") | bold | color(Color::RGB(186, 143, 235)),
-        text("  •  ") | dim,
-        text(status) | color(Color::RGB(185, 166, 207)),
-        filler(),
-        muted("ESC / Q  quit")
-      })
-    }) | borderRounded | color(Color::RGB(116, 84, 151)) |
-         bgcolor(Color::RGB(17, 13, 25)) | flex;
-  });
+    auto sidebar = vbox({
+      hbox({text("321") | bold | color(Color::RGB(100, 220, 207)),
+            text(" CODE") | bold | color(Color::RGB(238, 245, 249))}),
+      muted("AI DEVELOPER WORKSPACE"),
+      separator() | color(Color::RGB(65, 116, 126)),
+      text("WORKSPACE") | bold | color(Color::RGB(100, 220, 207)),
+      nav->Render() | vscroll_indicator | frame | flex,
+      separator() | color(Color::RGB(65, 116, 126)),
+      text("CONNECTION") | bold | color(Color::RGB(100, 220, 207)),
+      text("● ") | color(Color::RGB(242, 190, 112)) | hbox({text("● ") | color(Color::RGB(242, 190, 112)), muted(provider)}),
+      muted(model_id.empty() ? "No model selected" : model_id),
+      separator() | color(Color::RGB(65, 116, 126)),
+      muted("C++ EDITION"),
+      muted("Windows CMD / Termux")
+    }) | borderRounded | color(Color::RGB(61, 91, 105)) |
+         bgcolor(Color::RGB(17, 26, 35)) | size(WIDTH, EQUAL, 29);
 
-  auto root = Container::Horizontal({sidebar, main_panel});
-  root = Renderer(root, [&] {
-    return hbox({
-      sidebar->Render(),
-      main_panel->Render() | flex
-    }) | bgcolor(Color::RGB(12, 9, 19)) | color(Color::White) | flex;
+    return hbox({sidebar, content | flex}) | bgcolor(Color::RGB(9, 15, 22)) |
+           color(Color::RGB(231, 240, 245)) | flex;
   });
 
   root = CatchEvent(root, [&](Event event) {
-    if (event == Event::Escape || event == Event::Character('q')) {
+    if (event == Event::Character('q') || event == Event::Character('Q') ||
+        event == Event::Escape) {
       screen.Exit();
       return true;
     }
-    if (event == Event::Return && selected_page == 7) {
-      confirm_disconnect = true;
-      status = "Confirmation required • model files are kept";
+    if (event == Event::ArrowRight || event == Event::Character(']')) {
+      selected_page = (selected_page + 1) % static_cast<int>(pages.size());
+      status = "Page changed";
       return true;
     }
-    if ((event == Event::Character('n') || event == Event::Character('N')) &&
-        selected_page == 7 && confirm_disconnect) {
-      confirm_disconnect = false;
-      status = "Disconnection cancelled";
+    if (event == Event::ArrowLeft || event == Event::Character('[')) {
+      selected_page = (selected_page + static_cast<int>(pages.size()) - 1) %
+                      static_cast<int>(pages.size());
+      status = "Page changed";
       return true;
     }
-    if ((event == Event::Character('y') || event == Event::Character('Y')) &&
-        selected_page == 7 && confirm_disconnect) {
-      confirm_disconnect = false;
-      provider = "Not connected";
-      model_id.clear();
-      status = "Model disconnected • choose a new AI source";
-      selected_page = 2;
-      return true;
+    if (event.is_character()) {
+      const std::string key = event.character();
+      if (key.size() == 1 && key[0] >= '1' && key[0] <= '9') {
+        const int index = key[0] - '1';
+        if (index < static_cast<int>(pages.size())) {
+          selected_page = index;
+          status = "Page changed";
+          return true;
+        }
+      }
+      if (key == "0") {
+        selected_page = 9;
+        status = "Page changed";
+        return true;
+      }
     }
     return false;
   });
