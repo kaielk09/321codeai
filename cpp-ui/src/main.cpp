@@ -828,12 +828,12 @@ int main(int argc, char** argv) {
             text(" CODE  /  AI WORKSPACE") | bold | color(C(235, 243, 247)),
             filler(),
             connected ? accent("● CONNECTED") : amber("● SETUP REQUIRED"),
-            quit_button->Render()}) |
+            narrow ? text("") : quit_button->Render()}) |
         borderRounded | bgcolor(C(19, 31, 42)),
       tabs->Render() | flex,
       separator() | color(C(62, 97, 109)),
       hbox({muted(status_text), filler(),
-            muted(narrow ? "Wybierz zakładkę powyżej" : "Menu ↑/↓ • ENTER • WYJDŹ")})
+            narrow ? quit_button->Render() : muted("Menu ↑/↓ • ENTER • WYJDŹ")})
     }) | flex;
 
     if (narrow) {
