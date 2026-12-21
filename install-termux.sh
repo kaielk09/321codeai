@@ -1,6 +1,8 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -Eeuo pipefail
 APP_HOME="$HOME/.local/share/321code"
+export XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+DATA_RUNTIME="$XDG_DATA_HOME/321Code/runtime/llama.cpp"
 BIN_DIR="$PREFIX/bin"
 WRAPPER="$BIN_DIR/321"
 SOURCE_URL="https://codeload.github.com/kaielk09/321codeai/tar.gz/refs/heads/main"
@@ -55,8 +57,8 @@ if ! mv "$source_dir" "$APP_HOME"; then
 fi
 install -m 755 "$tmp/native/321-code-ui" "$APP_HOME/321-code-ui"
 if [ -f "$tmp/native/runtime/llama.cpp/llama-server" ]; then
-  mkdir -p "$APP_HOME/runtime/llama.cpp"
-  install -m 755 "$tmp/native/runtime/llama.cpp/llama-server" "$APP_HOME/runtime/llama.cpp/llama-server"
+  mkdir -p "$DATA_RUNTIME"
+  install -m 755 "$tmp/native/runtime/llama.cpp/llama-server" "$DATA_RUNTIME/llama-server"
 else
   echo "Uwaga: paczka nie zawiera llama-server. Lokalne GGUF nie będą dostępne do czasu ponownej instalacji."
 fi
