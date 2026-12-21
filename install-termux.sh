@@ -54,6 +54,12 @@ if ! mv "$source_dir" "$APP_HOME"; then
   exit 1
 fi
 install -m 755 "$tmp/native/321-code-ui" "$APP_HOME/321-code-ui"
+if [ -f "$tmp/native/runtime/llama.cpp/llama-server" ]; then
+  mkdir -p "$APP_HOME/runtime/llama.cpp"
+  install -m 755 "$tmp/native/runtime/llama.cpp/llama-server" "$APP_HOME/runtime/llama.cpp/llama-server"
+else
+  echo "Uwaga: paczka nie zawiera llama-server. Lokalne GGUF nie będą dostępne do czasu ponownej instalacji."
+fi
 
 mkdir -p "$BIN_DIR"
 cat > "$tmp/321" <<'WRAPPER'
