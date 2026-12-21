@@ -248,12 +248,6 @@ int main(int argc, char** argv) {
   std::string api_search, api_model_search, api_name_edit, api_url_edit, api_key_edit, api_protocol_edit;
   std::string api_model_edit, selected_vendor = get_string(app_state, "api_vendor");
 
-  auto provider_search_input = Input(&provider_search, "Szukaj: OpenRouter, Groq, DeepSeek...", one_line_option);
-  auto provider_slug_input = Input(&provider_slug, "Slug dostawcy (np. openrouter)", one_line_option);
-  auto model_search_input = Input(&model_search, "Filtruj modele...", one_line_option);
-  auto model_id_input = Input(&model_id, "Dokładny Model ID", one_line_option);
-  auto api_name_input = Input(&api_name, "Nazwa połączenia", one_line_option);
-  auto api_url_input = Input(&api_url, "https://...", one_line_option);
   InputOption one_line_option;
   one_line_option.multiline = false;
   InputOption secret_option;
@@ -261,6 +255,12 @@ int main(int argc, char** argv) {
   secret_option.multiline = false;
   InputOption multiline_option;
   multiline_option.multiline = true;
+  auto provider_search_input = Input(&provider_search, "Szukaj: OpenRouter, Groq, DeepSeek...", one_line_option);
+  auto provider_slug_input = Input(&provider_slug, "Slug dostawcy (np. openrouter)", one_line_option);
+  auto model_search_input = Input(&model_search, "Filtruj modele...", one_line_option);
+  auto model_id_input = Input(&model_id, "Dokładny Model ID", one_line_option);
+  auto api_name_input = Input(&api_name, "Nazwa połączenia", one_line_option);
+  auto api_url_input = Input(&api_url, "https://...", one_line_option);
   auto api_key_input = Input(&api_key, "Klucz API (ukryty)", secret_option);
   auto api_protocol_input = Input(&api_protocol, "openai-compatible / anthropic / gemini / ollama", one_line_option);
   auto hf_link_input = Input(&hf_link, "https://huggingface.co/owner/repository", one_line_option);
