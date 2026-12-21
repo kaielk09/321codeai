@@ -10,6 +10,8 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["textual>=1.0,<2.0"]
 
+[project.optional-dependencies]
+mcp = ["mcp>=1.2,<2"]
 
 [project.scripts]
 321 = "main:main"
