@@ -52,7 +52,7 @@ Na Termux konfigurator domyślnie otwiera zakładkę API. Funkcje wymagające Wi
 - `main.py` — pełny interfejs Textual, konfigurator i workspace.
 - `api_client.py` — klient protokołów OpenAI-compatible, Anthropic, Gemini, Ollama i AI Horde.
 - `api_catalog.py` + `api_catalog.json` — katalog dostawców i modeli oraz odświeżanie list online.
-- `mcp_integration.py` — opcjonalny klient MCP dla Roblox Studio.
+- `mcp_integration.py` — klient MCP dla Roblox Studio; zależność MCP jest instalowana razem z aplikacją.
 - `termux_mode.py` — prosty tryb tekstowy dla telefonów / klawiatur ekranowych.
 - `cpp-ui/` — eksperymentalny interfejs FTXUI; ekrany nie mają jeszcze pełnego backendu.
 - `tests/` — testy funkcji projektu.
