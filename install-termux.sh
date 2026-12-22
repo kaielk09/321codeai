@@ -94,8 +94,7 @@ if [ ! -x "$APP_HOME/321-code-ui" ] || [ ! -f "$APP_HOME/backend_rpc.py" ]; then
   echo "Brak natywnego GUI lub backendu. Uruchom ponownie instalator."
   exit 1
 fi
-export 321_CODE_PYTHON="$(command -v python)"
-exec "$APP_HOME/321-code-ui" "$@"
+exec env "321_CODE_PYTHON=$(command -v python)" "$APP_HOME/321-code-ui" "$@"
 WRAPPER
 install -m 755 "$tmp/321" "$WRAPPER"
 rm -rf "$backup"
