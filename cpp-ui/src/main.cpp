@@ -497,7 +497,10 @@ int main(int argc, char** argv) {
     make_labeled_input("NAZWA POŁĄCZENIA", &api_name, "Moje API"),
     make_labeled_input("BAZOWY URL", &api_url, "https://..."),
     make_labeled_input("PROTOKÓŁ", &api_protocol, "openai-compatible / anthropic / gemini / ollama"),
-    make_labeled_input("KLUCZ API", &api_key, "Klucz API (ukryty)"),
+    Renderer(api_key_input, [api_key_input] {
+      return vbox({text("KLUCZ API") | bold | color(C(104, 220, 190)),
+                   api_key_input->Render()});
+    }),
     test_api
   });
   auto setup_hf = Container::Vertical({
