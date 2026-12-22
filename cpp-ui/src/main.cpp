@@ -470,6 +470,7 @@ int main(int argc, char** argv) {
     if (!result.empty()) {
       app_state = result.value("config", app_state);
       connected = true;
+      app_mode = 1;
       setup_feedback = get_string(result, "answer", "Model lokalny aktywny.");
       selected_page = 1;
     } else setup_feedback = status_text;
@@ -520,7 +521,6 @@ int main(int argc, char** argv) {
   auto setup_tab_buttons = Container::Horizontal({setup_tab_api, setup_tab_hf, setup_tab_local});
   auto setup_event_tree = Container::Vertical({setup_tab_buttons, setup_tabs});
   auto setup_component = Renderer(setup_event_tree, [&] {
-    const bool narrow_setup = Terminal::Size().dimx < 105;
     auto setup_tabs_bar = hbox({
       setup_tab_api->Render(), setup_tab_hf->Render(), setup_tab_local->Render()
     }) | borderRounded | color(C(78, 124, 159)) | bgcolor(C(25, 35, 51));
@@ -541,7 +541,7 @@ int main(int argc, char** argv) {
       header("321 CODE AI", "KONFIGURACJA MODELU   /   KROK 1 Z 2"),
       setup_hint,
       setup_tabs_bar,
-      setup_tabs->Render() | yframe,
+      setup_tabs->Render() | size(HEIGHT, LESS_THAN, 24) | yframe,
       separator() | color(C(61, 93, 107)),
       setup_status
     }) | flex | yframe;
@@ -702,6 +702,7 @@ int main(int argc, char** argv) {
     if (!result.empty()) {
       app_state = result.value("config", app_state);
       connected = false;
+      app_mode = 0;
       status_text = "Model odłączony. Pliki modeli pozostają na dysku.";
       selected_page = 0;
     }
@@ -714,6 +715,7 @@ int main(int argc, char** argv) {
     if (!result.empty()) {
       app_state = result.value("config", app_state);
       connected = true;
+      app_mode = 1;
       status_text = get_string(result, "answer", "Model lokalny aktywny.");
     }
   });
@@ -775,6 +777,7 @@ int main(int argc, char** argv) {
     if (!result.empty()) {
       app_state = result.value("config", app_state);
       connected = true;
+      app_mode = 1;
       status_text = "Połączenie API aktywne.";
     }
   });
@@ -785,6 +788,7 @@ int main(int argc, char** argv) {
     if (!result.empty()) {
       app_state = result.value("config", app_state);
       connected = false;
+      app_mode = 0;
       status_text = "Ustawienia zapisane. Wykonaj test połączenia.";
     }
   });
@@ -950,7 +954,7 @@ int main(int argc, char** argv) {
   auto root = Renderer(root_container, [&] {
     // First-run setup is a separate full-screen experience. The workspace is
     // shown only after a provider or local model has actually been activated.
-    if (!connected) {
+    if (app_mode == 0) {
       return vbox({
         setup_component->Render() | flex,
         separator() | color(C(72, 105, 137)),
