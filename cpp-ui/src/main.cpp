@@ -939,7 +939,7 @@ int main(int argc, char** argv) {
   auto tabs = Container::Tab(page_components, &selected_page);
   auto mobile_nav_row_1 = Container::Horizontal({
     styled_button("HOME", [&] { selected_page = 0; }),
-    styled_button("CHAT", [&] { selected_page = 0; }),
+    styled_button("CHAT", [&] { selected_page = 1; }),
     styled_button("AGT", [&] { selected_page = 2; }),
     styled_button("EDIT", [&] { selected_page = 3; })
   });
