@@ -483,12 +483,33 @@ int main(int argc, char** argv) {
   });
 
   auto setup_api = Container::Vertical({
-    provider_search_input, provider_slug_input, provider_load, refresh_providers,
-    model_search_input, setup_load_models, setup_model_menu, select_setup_model, model_id_input, api_name_input, api_url_input,
-    api_protocol_input, api_key_input, test_api
+    make_labeled_input("SZUKAJ DOSTAWCY", &provider_search, "OpenRouter, Groq, DeepSeek..."),
+    make_labeled_input("IDENTYFIKATOR DOSTAWCY", &provider_slug, "np. openrouter"),
+    Container::Horizontal({provider_load, refresh_providers}),
+    make_labeled_input("FILTR MODELI", &model_search, "Wpisz nazwę modelu..."),
+    setup_load_models,
+    Renderer(setup_model_menu, [setup_model_menu] {
+      return vbox({text("DOSTĘPNE MODELE") | bold | color(C(174, 196, 220)),
+                   setup_model_menu->Render() | vscroll_indicator | yframe | size(HEIGHT, LESS_THAN, 7)});
+    }),
+    select_setup_model,
+    make_labeled_input("MODEL ID", &model_id, "Dokładny identyfikator modelu"),
+    make_labeled_input("NAZWA POŁĄCZENIA", &api_name, "Moje API"),
+    make_labeled_input("BAZOWY URL", &api_url, "https://..."),
+    make_labeled_input("PROTOKÓŁ", &api_protocol, "openai-compatible / anthropic / gemini / ollama"),
+    make_labeled_input("KLUCZ API", &api_key, "Klucz API (ukryty)"),
+    test_api
   });
-  auto setup_hf = Container::Vertical({hf_link_input, hf_file_input, hf_token_input, hf_download, hf_activate});
-  auto setup_local = Container::Vertical({local_model_input, local_import, local_activate});
+  auto setup_hf = Container::Vertical({
+    make_labeled_input("REPOZYTORIUM HUGGING FACE", &hf_link, "https://huggingface.co/owner/repository"),
+    make_labeled_input("NAZWA PLIKU GGUF", &hf_file, "model-Q4_K_M.gguf (opcjonalnie)"),
+    make_labeled_input("TOKEN HUGGING FACE", &hf_token, "Token HF (opcjonalny)"),
+    hf_download, hf_activate
+  });
+  auto setup_local = Container::Vertical({
+    make_labeled_input("ŚCIEŻKA DO PLIKU GGUF", &local_gguf, "/ścieżka/do/modelu.gguf"),
+    local_import, local_activate
+  });
   auto setup_tabs = Container::Tab({setup_api, setup_hf, setup_local}, &setup_tab);
   auto setup_tab_api = styled_button("API", [&] { setup_tab = 0; });
   auto setup_tab_hf = styled_button("HUGGING FACE", [&] { setup_tab = 1; });
@@ -506,15 +527,19 @@ int main(int argc, char** argv) {
       text(setup_feedback) | color(C(255, 202, 132)),
       muted("Dostawcy w katalogu: " + std::to_string(providers.size()))
     }) | borderRounded | color(C(74, 112, 142)) | bgcolor(C(22, 29, 40));
-    auto setup_hint = vbox({
+    auto setup_hint = hbox({
+      text("KROK 01") | bold | color(C(255, 190, 118)),
+      separator() | color(C(61, 93, 107)),
       accent("WYBIERZ ŹRÓDŁO MODELU"),
-      muted("API  •  HUGGING FACE  •  LOCAL GGUF")
+      filler(),
+      muted("API  /  HF  /  GGUF")
     });
     return vbox({
-      header("321 CODE  /  KONFIGURACJA", "Krok 1 z 2  •  Połączenie modelu przed wejściem do głównego workspace"),
+      header("321 CODE AI", "KONFIGURACJA MODELU   /   KROK 1 Z 2"),
       setup_hint,
       setup_tabs_bar,
-      setup_tabs->Render() | yframe | flex,
+      setup_tabs->Render() | yframe,
+      separator() | color(C(61, 93, 107)),
       setup_status
     }) | flex | yframe;
   });
