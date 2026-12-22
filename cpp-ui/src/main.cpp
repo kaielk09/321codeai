@@ -34,11 +34,11 @@ using namespace ftxui;
 
 namespace {
 const std::vector<std::string> page_names = {
-    "Setup AI", "Overview", "Chat", "Agent", "Code Editor", "Projects",
+    "Overview", "Chat", "Agent", "Code Editor", "Projects",
     "Models", "API Connections", "Terminal", "History", "Settings", "Roblox Studio"
 };
 const std::vector<std::string> mobile_names = {
-    "Setup", "Home", "Chat", "Agent", "Editor", "Projects",
+    "Home", "Chat", "Agent", "Editor", "Projects",
     "Models", "API", "Terminal", "History", "Settings", "Roblox"
 };
 
@@ -273,7 +273,7 @@ int main(int argc, char** argv) {
 
   auto screen = ScreenInteractive::Fullscreen();
   refresh_bootstrap();
-  int selected_page = connected ? 1 : 0;
+  int selected_page = 0;
   int app_mode = connected ? 1 : 0;
   int setup_tab = 0;
 
@@ -424,7 +424,7 @@ int main(int argc, char** argv) {
       app_mode = 1;
       setup_feedback = "Połączono. " + get_string(result, "answer");
       refresh_bootstrap();
-      selected_page = 1;
+      selected_page = 0;
     } else setup_feedback = status_text;
   });
   auto setup_load_models = styled_button("SZUKAJ MODELI DOSTAWCY", [&] {
@@ -546,7 +546,7 @@ int main(int argc, char** argv) {
       setup_status
     }) | flex | yframe;
   });
-  page_components.push_back(setup_component);
+  // Setup is a separate first-run screen, not a workspace tab.
 
   // Overview
   auto overview = Renderer([&] {
@@ -926,26 +926,25 @@ int main(int argc, char** argv) {
 
   auto tabs = Container::Tab(page_components, &selected_page);
   auto mobile_nav_row_1 = Container::Horizontal({
-    styled_button("SET", [&] { selected_page = 0; }),
-    styled_button("HOME", [&] { selected_page = 1; }),
-    styled_button("CHAT", [&] { selected_page = 2; }),
-    styled_button("AGT", [&] { selected_page = 3; })
+    styled_button("HOME", [&] { selected_page = 0; }),
+    styled_button("CHAT", [&] { selected_page = 1; }),
+    styled_button("AGT", [&] { selected_page = 2; }),
+    styled_button("EDIT", [&] { selected_page = 3; })
   });
   auto mobile_nav_row_2 = Container::Horizontal({
-    styled_button("EDIT", [&] { selected_page = 4; }),
-    styled_button("PROJ", [&] { selected_page = 5; }),
-    styled_button("MOD", [&] { selected_page = 6; }),
-    styled_button("API", [&] { selected_page = 7; })
+    styled_button("PROJ", [&] { selected_page = 4; }),
+    styled_button("MOD", [&] { selected_page = 5; }),
+    styled_button("API", [&] { selected_page = 6; }),
+    styled_button("TERM", [&] { selected_page = 7; })
   });
   auto mobile_nav_row_3 = Container::Horizontal({
-    styled_button("TERM", [&] { selected_page = 8; }),
-    styled_button("HIST", [&] { selected_page = 9; }),
-    styled_button("SETT", [&] { selected_page = 10; }),
-    styled_button("RBLX", [&] { selected_page = 11; })
+    styled_button("HIST", [&] { selected_page = 8; }),
+    styled_button("SETT", [&] { selected_page = 9; }),
+    styled_button("RBLX", [&] { selected_page = 10; })
   });
   auto mobile_nav = Container::Vertical({mobile_nav_row_1, mobile_nav_row_2, mobile_nav_row_3});
   auto quit_button = styled_button("WYJDŹ", [&] { screen.Exit(); });
-  const bool narrow_at_start = Terminal::Size().dimx < 105;
+  const bool narrow_at_start = Terminal::Size().dimx < 140;
   auto workspace_container = narrow_at_start
     ? Container::Vertical({mobile_nav, tabs, quit_button})
     : Container::Vertical({nav, tabs, quit_button});
@@ -1014,6 +1013,7 @@ int main(int argc, char** argv) {
       screen.Post([&] { animation_frame.fetch_add(1); });
     }
   });
+  screen.TrackMouse(true);
   screen.Loop(root);
   animate.store(false);
   if (animation_thread.joinable()) animation_thread.join();
