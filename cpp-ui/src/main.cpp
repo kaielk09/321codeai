@@ -70,8 +70,8 @@ Element panel(std::string title, Elements lines) {
   all.push_back(text(std::move(title)) | bold | color(C(232, 241, 246)));
   all.push_back(separator() | color(C(61, 93, 107)));
   for (auto& line : lines) all.push_back(std::move(line));
-  return vbox(std::move(all)) | borderRounded | color(C(59, 105, 113)) |
-         bgcolor(C(19, 30, 39)) | flex;
+  return vbox(std::move(all)) | borderRounded | color(C(74, 112, 142)) |
+         bgcolor(C(22, 29, 40)) | flex;
 }
 
 std::string get_string(const json& j, const std::string& key, const std::string& fallback = "") {
@@ -231,10 +231,24 @@ Element header(const std::string& title, const std::string& subtitle) {
 Component styled_button(const std::string& label, std::function<void()> on_click) {
   const bool primary = label.find("WYŚLIJ") != std::string::npos ||
                        label.find("POŁĄCZ") != std::string::npos ||
+                       label.find("AKTYWUJ") != std::string::npos ||
                        label.find("ZATWIERDŹ") != std::string::npos;
-  const Color background = primary ? C(25, 58, 55) : C(27, 40, 49);
-  const Color foreground = primary ? C(190, 245, 225) : C(192, 207, 214);
-  const Color active_background = primary ? C(53, 126, 108) : C(48, 86, 96);
+  const bool model_action = label.find("MODEL") != std::string::npos ||
+                            label.find("GGUF") != std::string::npos ||
+                            label.find("HUGGING") != std::string::npos;
+  const bool navigation = label == "API" || label == "HOME" || label == "CHAT" ||
+                          label == "AGT" || label == "EDIT" || label == "PROJ" ||
+                          label == "MOD" || label == "TERM" || label == "HIST" ||
+                          label == "SETT" || label == "RBLX" || label == "SET";
+  const Color background = primary ? C(24, 76, 65) :
+                           model_action ? C(57, 48, 91) :
+                           navigation ? C(31, 65, 87) : C(39, 48, 61);
+  const Color foreground = primary ? C(194, 255, 229) :
+                           model_action ? C(220, 205, 255) :
+                           navigation ? C(190, 229, 255) : C(211, 222, 234);
+  const Color active_background = primary ? C(40, 145, 111) :
+                                  model_action ? C(111, 83, 177) :
+                                  navigation ? C(42, 124, 166) : C(76, 100, 128);
   const Color active_foreground = C(255, 255, 255);
   auto option = ButtonOption::Animated(background, foreground, active_background, active_foreground);
   return ftxui::Button(label, std::move(on_click), option);
@@ -479,16 +493,25 @@ int main(int argc, char** argv) {
   auto setup_tab_buttons = Container::Horizontal({setup_tab_api, setup_tab_hf, setup_tab_local});
   auto setup_event_tree = Container::Vertical({setup_tab_buttons, setup_tabs});
   auto setup_component = Renderer(setup_event_tree, [&] {
+    const bool narrow_setup = Terminal::Size().dimx < 105;
+    auto setup_tabs_bar = hbox({
+      setup_tab_api->Render(), setup_tab_hf->Render(), setup_tab_local->Render()
+    }) | borderRounded | color(C(78, 124, 159)) | bgcolor(C(25, 35, 51));
+    auto setup_status = panel("STATUS POŁĄCZENIA", {
+      text(setup_feedback) | color(C(255, 202, 132)),
+      muted("Dostawcy w katalogu: " + std::to_string(providers.size()))
+    });
+    auto setup_hint = panel("WYBIERZ ŹRÓDŁO MODELU", {
+      accent("01  API  •  02  HUGGING FACE  •  03  LOCAL GGUF"),
+      muted("Wybierz kartę u góry. Uzupełnij wymagane pola i użyj przycisku testu lub aktywacji.")
+    });
     return vbox({
-      header("POŁĄCZ SWOJĄ AI", "Pierwsze uruchomienie • API, Hugging Face albo lokalny GGUF na Windows / Termux ARM64"),
-      hbox({setup_tab_api->Render(), setup_tab_hf->Render(), setup_tab_local->Render()}),
-      setup_tabs->Render() | flex | yframe,
-      panel("KATALOG DOSTAWCÓW", {
-        muted("Dostępnych dostawców w pamięci: " + std::to_string(providers.size())),
-        muted("Wyszukaj dostawcę, następnie wybierz model. Pola API możesz edytować ręcznie.")
-      }),
-      panel("STATUS", {text(setup_feedback) | color(C(240, 190, 117))})
-    }) | flex;
+      header("321 CODE  /  KONFIGURACJA", "Krok 1 z 2  •  Połączenie modelu przed wejściem do głównego workspace"),
+      setup_hint,
+      setup_tabs_bar,
+      setup_tabs->Render() | yframe,
+      setup_status
+    }) | flex | yframe;
   });
   page_components.push_back(setup_component);
 
@@ -917,7 +940,7 @@ int main(int argc, char** argv) {
               color(C(169, 180, 202))}),
         mobile_nav->Render(),
         content | flex
-      }) | bgcolor(C(12, 19, 26)) | color(C(231, 240, 245)) | flex;
+      }) | bgcolor(C(13, 19, 29)) | color(C(235, 241, 250)) | flex;
     }
     return hbox({
       vbox({
@@ -932,7 +955,7 @@ int main(int argc, char** argv) {
         muted(current_model())
       }) | size(WIDTH, EQUAL, 27) | borderRounded | bgcolor(C(17, 29, 38)),
       content | flex
-    }) | bgcolor(C(12, 19, 26)) | color(C(231, 240, 245)) | flex;
+    }) | bgcolor(C(13, 19, 29)) | color(C(235, 241, 250)) | flex;
   });
 
 
