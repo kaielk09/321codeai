@@ -913,6 +913,15 @@ int main(int argc, char** argv) {
     ? Container::Vertical({mobile_nav, tabs, quit_button})
     : Container::Vertical({nav, tabs, quit_button});
   auto root = Renderer(root_container, [&] {
+    // First-run setup is a separate full-screen experience. The workspace is
+    // shown only after a provider or local model has actually been activated.
+    if (!connected) {
+      return vbox({
+        setup_component->Render() | flex,
+        separator() | color(C(72, 105, 137)),
+        hbox({muted("321 CODE AI  •  KONFIGURACJA"), filler(), quit_button->Render()})
+      }) | bgcolor(C(13, 19, 29)) | color(C(235, 241, 250)) | flex;
+    }
     const bool narrow = narrow_at_start;
     const int pulse = animation_frame.load() % 4;
     const Color live_color = pulse == 0 ? C(104, 220, 190) : pulse == 1 ? C(100, 177, 207) : pulse == 2 ? C(245, 183, 111) : C(174, 166, 207);
