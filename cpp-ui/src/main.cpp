@@ -274,6 +274,7 @@ int main(int argc, char** argv) {
   auto screen = ScreenInteractive::Fullscreen();
   refresh_bootstrap();
   int selected_page = connected ? 1 : 0;
+  int app_mode = connected ? 1 : 0;
   int setup_tab = 0;
 
   // Setup fields
@@ -420,6 +421,7 @@ int main(int argc, char** argv) {
     if (!result.empty() && result.value("ok", false)) {
       app_state = result.value("config", app_state);
       connected = true;
+      app_mode = 1;
       setup_feedback = "Połączono. " + get_string(result, "answer");
       refresh_bootstrap();
       selected_page = 1;
@@ -450,6 +452,7 @@ int main(int argc, char** argv) {
     if (!result.empty()) {
       app_state = result.value("config", app_state);
       connected = true;
+      app_mode = 1;
       setup_feedback = get_string(result, "answer", "Model lokalny aktywny.");
       selected_page = 1;
     } else setup_feedback = status_text;
@@ -909,9 +912,11 @@ int main(int argc, char** argv) {
   auto mobile_nav = Container::Vertical({mobile_nav_row_1, mobile_nav_row_2, mobile_nav_row_3});
   auto quit_button = styled_button("WYJDŹ", [&] { screen.Exit(); });
   const bool narrow_at_start = Terminal::Size().dimx < 105;
-  auto root_container = narrow_at_start
+  auto workspace_container = narrow_at_start
     ? Container::Vertical({mobile_nav, tabs, quit_button})
     : Container::Vertical({nav, tabs, quit_button});
+  auto setup_container = Container::Vertical({setup_component, quit_button});
+  auto root_container = Container::Tab({setup_container, workspace_container}, &app_mode);
   auto root = Renderer(root_container, [&] {
     // First-run setup is a separate full-screen experience. The workspace is
     // shown only after a provider or local model has actually been activated.
