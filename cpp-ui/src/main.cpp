@@ -454,7 +454,7 @@ int main(int argc, char** argv) {
       connected = true;
       app_mode = 1;
       setup_feedback = get_string(result, "answer", "Model lokalny aktywny.");
-      selected_page = 1;
+      selected_page = 0;
     } else setup_feedback = status_text;
   });
   auto local_import = styled_button("DODAJ LOKALNY GGUF DO BIBLIOTEKI", [&] {
@@ -472,7 +472,7 @@ int main(int argc, char** argv) {
       connected = true;
       app_mode = 1;
       setup_feedback = get_string(result, "answer", "Model lokalny aktywny.");
-      selected_page = 1;
+      selected_page = 0;
     } else setup_feedback = status_text;
   });
 
@@ -927,7 +927,7 @@ int main(int argc, char** argv) {
   auto tabs = Container::Tab(page_components, &selected_page);
   auto mobile_nav_row_1 = Container::Horizontal({
     styled_button("HOME", [&] { selected_page = 0; }),
-    styled_button("CHAT", [&] { selected_page = 1; }),
+    styled_button("CHAT", [&] { selected_page = 0; }),
     styled_button("AGT", [&] { selected_page = 2; }),
     styled_button("EDIT", [&] { selected_page = 3; })
   });
