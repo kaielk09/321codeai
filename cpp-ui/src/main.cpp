@@ -500,19 +500,21 @@ int main(int argc, char** argv) {
     auto setup_tabs_bar = hbox({
       setup_tab_api->Render(), setup_tab_hf->Render(), setup_tab_local->Render()
     }) | borderRounded | color(C(78, 124, 159)) | bgcolor(C(25, 35, 51));
-    auto setup_status = panel("STATUS POŁĄCZENIA", {
+    auto setup_status = vbox({
+      text("STATUS POŁĄCZENIA") | bold | color(C(232, 241, 246)),
+      separator() | color(C(61, 93, 107)),
       text(setup_feedback) | color(C(255, 202, 132)),
       muted("Dostawcy w katalogu: " + std::to_string(providers.size()))
-    });
-    auto setup_hint = panel("WYBIERZ ŹRÓDŁO MODELU", {
-      accent("01  API  •  02  HUGGING FACE  •  03  LOCAL GGUF"),
-      muted("Wybierz kartę u góry. Uzupełnij wymagane pola i użyj przycisku testu lub aktywacji.")
+    }) | borderRounded | color(C(74, 112, 142)) | bgcolor(C(22, 29, 40));
+    auto setup_hint = vbox({
+      accent("WYBIERZ ŹRÓDŁO MODELU"),
+      muted("API  •  HUGGING FACE  •  LOCAL GGUF")
     });
     return vbox({
       header("321 CODE  /  KONFIGURACJA", "Krok 1 z 2  •  Połączenie modelu przed wejściem do głównego workspace"),
       setup_hint,
       setup_tabs_bar,
-      setup_tabs->Render() | yframe,
+      setup_tabs->Render() | yframe | flex,
       setup_status
     }) | flex | yframe;
   });
