@@ -239,15 +239,27 @@ Component styled_button(const std::string& label, std::function<void()> on_click
   const bool navigation = label == "API" || label == "HOME" || label == "CHAT" ||
                           label == "AGT" || label == "EDIT" || label == "PROJ" ||
                           label == "MOD" || label == "TERM" || label == "HIST" ||
-                          label == "SETT" || label == "RBLX" || label == "SET";
+                          label == "SETT" || label == "RBLX";
+  const bool danger = label.find("USUŃ") != std::string::npos ||
+                      label.find("ODŁĄCZ") != std::string::npos ||
+                      label.find("WYCZYŚĆ") != std::string::npos;
+  const bool discovery = label.find("SZUKAJ") != std::string::npos ||
+                         label.find("ODŚWIEŻ") != std::string::npos ||
+                         label.find("TESTUJ") != std::string::npos;
   const Color background = primary ? C(24, 76, 65) :
+                           danger ? C(83, 42, 52) :
                            model_action ? C(57, 48, 91) :
+                           discovery ? C(83, 65, 35) :
                            navigation ? C(31, 65, 87) : C(39, 48, 61);
   const Color foreground = primary ? C(194, 255, 229) :
+                           danger ? C(255, 202, 211) :
                            model_action ? C(220, 205, 255) :
+                           discovery ? C(255, 225, 169) :
                            navigation ? C(190, 229, 255) : C(211, 222, 234);
   const Color active_background = primary ? C(40, 145, 111) :
+                                  danger ? C(157, 69, 86) :
                                   model_action ? C(111, 83, 177) :
+                                  discovery ? C(166, 119, 53) :
                                   navigation ? C(42, 124, 166) : C(76, 100, 128);
   const Color active_foreground = C(255, 255, 255);
   auto option = ButtonOption::Animated(background, foreground, active_background, active_foreground);
